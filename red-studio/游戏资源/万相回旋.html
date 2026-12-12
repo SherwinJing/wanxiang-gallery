@@ -46,7 +46,7 @@ button svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7
   <button id="enter" aria-label="进入万相回旋" disabled></button>
 </div>
 <div id="reticle" hidden></div>
-<button id="notice" aria-label="已通过漩涡" hidden disabled></button>
+<button id="notice" aria-label="已穿过天花板中央的花心" hidden disabled></button>
 <div id="toolbar">
   <button id="reset" aria-label="回到展厅起点" disabled></button>
   <button id="motion" aria-label="减少动态效果" disabled aria-pressed="false"></button>
@@ -102,14 +102,6 @@ function createRabbitWalker(){
  }
  function update(dt,p){
   if(!motionPaused)b.age+=dt;
-  if(ride?.release){
-   const a=ride.release.rabbit,t=ease(ridePull[2]/.74);
-   b.x=lerp(a.x,0,t);b.z=lerp(a.z,-7.25,t);
-   b.y=lerp(a.y,2.32,t)+.61*Math.sin(t*Math.PI);
-   b.yaw=lerp(a.yaw,angleTo(a.yaw,Math.PI),ease(t*2));
-   b.pitch=-.46*Math.sin(Math.PI*t);b.phase=t;b.activity=1;b.head=a.head*(1-t);b.squat=a.squat*(1-t);
-   return;
-  }
   const target=route[b.hop+1];
   if(!target){
    b.squat*=.85;
@@ -220,28 +212,33 @@ function grab(){
  ride={t:0,start:{...player}};
  player.grounded=false;player.vy=0;
  document.body.dataset.riding='true';
- if(motionPaused)throwForward();
+ if(motionPaused)throwUp();
 }
-function throwForward(){
+function throwUp(){
  if(!ride||ride.release)return;
- const aim=Math.atan2(-player.x,player.z+7.2);
- ride.release={...player,rabbit:{...walker.state},grip:ridePull[3],energy:ridePull[1],
-   yawOffset:angleTo(player.yaw,aim)-aim,quiet:motionPaused};
+ const aim=Math.atan2(-player.x,player.z);
+ ride.release={...player,grip:ridePull[3],energy:ridePull[1],
+   targetYaw:angleTo(player.yaw,aim),bank:angleTo(0,player.roll),quiet:motionPaused};
  ride.t=0;
 }
 function swing(dt){
  const g=ride,p=player;
  const t=g.t+=dt;
  if(g.release){
-  const a=g.release,u=Math.min(1,t/(a.quiet?1.35:1.07));
-  const aim=ease(u/.65),launch=ease(u*u);
-  p.x=lerp(a.x,0,launch);p.z=lerp(a.z,-5.18,launch);
-  p.y=lerp(a.y,.60,launch)+(a.quiet?0:.46*Math.sin(u*Math.PI));
-  p.yaw=lerp(a.yaw,a.yawOffset+Math.atan2(-p.x,p.z+7.2),aim);
-  p.pitch=lerp(a.pitch,0,aim);p.roll=a.roll*(1-aim);
-  ridePull[1]=a.energy*(1-aim);
+  const a=g.release,u=Math.min(1,t/(a.quiet?1.55:1.26));
+  // Center before crossing the six rings at y=6.48, even when skipping at the apex.
+  const center=ease(u/.78),aim=ease(u/.42);
+  p.x=a.x*(1-center);p.z=a.z*(1-center);
+  const lift=a.quiet?center:Math.pow(Math.min(1,u/.78),1.9);
+  const eyeHeight=lerp(a.y+EYE+FLOOR,5.56,lift)+1.65*ease((u-.78)/.22);
+  p.y=eyeHeight-EYE-FLOOR;
+  p.yaw=lerp(a.yaw,a.targetYaw,aim);
+  const elevation=center===1?Math.PI/2:Math.atan2(6.48-eyeHeight,Math.hypot(p.x,p.z));
+  p.pitch=lerp(a.pitch,elevation,aim);
+  p.roll=a.bank*(1-aim);
+  ridePull[1]=a.energy*(1-aim)+(a.quiet?0:.80*Math.sin(Math.PI*u));
   ridePull[2]=u;
-  ridePull[3]=a.grip*(1-ease(u/.42));
+  ridePull[3]=a.grip*(1-ease(u/.31));
   if(u===1){
    ride=null;portalReached=true;delete document.body.dataset.riding;
    window.dispatchEvent(new CustomEvent('gallery:portal',{detail:{x:p.x,y:p.y,z:p.z}}));
@@ -259,17 +256,19 @@ function swing(dt){
   ridePull[3]=ease(t/.58);
   return;
  }
- // Accelerating broad sweeps around the central dais. Bank lags behind the lift.
- const u=Math.min(1,(t-.77)/2.94),s=Math.sin(Math.PI*u);
- const a=4*Math.PI*ease(u)-.68*s*Math.sin(4*Math.PI*u);
- const r=2.12+.30*Math.cos(a*2);
- p.x=r*Math.sin(a+.62);p.z=-r*Math.cos(a+.62);
- p.y=.32+s*(1.05+.76*Math.sin(1.55*a-.43));
- p.yaw=a-.28+.64*s*Math.sin(a*1.5);
- p.pitch=-.34+s*(.64*Math.sin(a*1.5+.35)+.12);
- p.roll=s*(.97*Math.sin(a-.86)-.24);
- ridePull[1]=.35*ease(u/.18)+.65*s;ridePull[3]=1;
- if(u===1)throwForward();
+ // Two long arcs across the floor. The second turns over and dives to load the throw.
+ const u=Math.min(1,(t-.77)/3.24),s=Math.sin(Math.PI*u);
+ const a=4*Math.PI*ease(u)-.50*s*Math.sin(4*Math.PI*u),azimuth=a+.62;
+ const width=ease(u/.20)*(1-ease((u-.81)/.19));
+ const r=2.42+width*(.27+1.18*Math.sin(azimuth)**2);
+ p.x=r*Math.sin(azimuth);p.z=-r*Math.cos(azimuth);
+ const rise=Math.sin(2*Math.PI*u)**2;
+ p.y=lerp(.32,-.78+4.55*rise,ease(u/.18));
+ p.yaw=a-.28+.60*s*Math.sin(a*1.5)-(Math.PI-.90)*ease((u-.68)/.32);
+ p.pitch=-.34+s*(.24+1.04*Math.cos(4*Math.PI*u-.48))+.62*ease((u-.82)/.18);
+ p.roll=s*(1.09*Math.sin(a-.86)-.24)-2*Math.PI*ease((u-.32)/.43);
+ ridePull[1]=.40*ease(u/.18)+.60*s;ridePull[3]=1;
+ if(u===1)throwUp();
 }
 
 function step(dt){
@@ -315,7 +314,7 @@ function wireControls(){
  function updateMotion(){
   motion.setAttribute('aria-label',motionPaused?'恢复动态效果':'减少动态效果');
   motion.setAttribute('aria-pressed',String(motionPaused));
-  if(motionPaused)throwForward();
+  if(motionPaused)throwUp();
  }
  motion.onclick=()=>{motionPaused=!motionPaused;updateMotion()};updateMotion();
  document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas)begin(false);else if(playing)pause()});
@@ -323,7 +322,7 @@ function wireControls(){
   if(e.code==='Escape'&&playing&&!document.pointerLockElement){pause();return}
   if(!playing||!allowed.has(e.code))return;
   e.preventDefault();
-  if(ride){if(e.code==='Space'&&!e.repeat)throwForward();return}
+  if(ride){if(e.code==='Space'&&!e.repeat)throwUp();return}
   if(e.code==='Space'&&!e.repeat&&player.grounded)jumpQueued=true;
   pressed.add(e.code);
  });
@@ -333,7 +332,7 @@ function wireControls(){
  let drag=null;
  canvas.addEventListener('pointerdown',e=>{
   if(!playing)return;
-  if(ride){throwForward();return;}
+  if(ride){throwUp();return;}
   if(document.pointerLockElement===canvas)return;
   drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
  });
@@ -394,7 +393,16 @@ if(sway>0&&!depthPass){
  float f=sin(t*1.24+a*5.0+float(sway));
  if(sway==1){moved.xz+=vec2(f,cos(t*1.13+a*3.))*.18; moved.y+=.12*sin(t*1.8+a*6.);}
  if(sway==2){float w=smoothstep(.27,4.8,pos.y);moved.xz+=vec2(f,cos(t*.92+a*5.))*w*.20; moved.y+=.11*w*sin(t*1.48+a*2.);}
- if(sway==3){moved.y+=f*.16;moved.x+=.076*cos(t*1.2+a*3.);}
+ if(sway==3){
+  moved.y+=f*.16;moved.x+=.076*cos(t*1.2+a*3.);
+  float bloom=smoothstep(.12,.69,grabPull.z)*(1.-smoothstep(.3,4.2,length(pos.xz)));
+  moved.xz+=normalize(pos.xz)*bloom*1.06;
+ }
+ if(sway==17)moved.xz+=normalize(pos.xz)*.79*smoothstep(.18,.70,grabPull.z);
+ if(sway==18){
+  vec3 core=vec3(0.,6.48,0.);
+  moved=mix(pos,core,smoothstep(.16,.48,grabPull.z));
+ }
  if(sway==4){float w=smoothstep(0.,.90,7.68-pos.y);moved.x+=.20*f*w;moved.z+=.17*cos(t*1.12+a*3.)*w;}
  if(sway==6){moved.y+=.20*f*max(0.,pos.y)*.28;moved.xz+=.115*vec2(f,sin(a*2.-t)) * smoothstep(.10,2.8,pos.y);}
  if(sway==7||sway==16){moved.y+=.19*sin(t*1.17+a*5.+pos.y*.9)*smoothstep(.20,4.2,pos.y);moved.x+=.20*f*smoothstep(.1,3.1,pos.y);}
@@ -493,7 +501,6 @@ if(isRabbit){
  vec3 bodyPivot=vec3(0.,.23,0.);
  moved=bodyPivot+rotateX(moved-bodyPivot,rabbitPose.y);
  n=rotateY(rotateX(norm,rabbitPose.y),rabbitPos.w+head*headMask);
- moved*=1.-smoothstep(.32,.71,grabPull.z);
  moved=rotateY(moved,rabbitPos.w)+rabbitPos.xyz;
 }
 furPos=pos;
@@ -512,6 +519,21 @@ c+=base*glow*.53;
 if(kind==5) c=base*(.34+.43*smoothstep(-8.65,-6.21,p.z));
 
 if(kind==7||kind==11) c=base*(.79+.10*max(normal.y,0.)) + vec3(.033,.022,.028);
+if(kind==7&&grabPull.z>0.){
+ // Recess the painted dots into the vault behind the opening petals.
+ float r=length(p.xz),a=atan(p.z,p.x);
+ float depth=log(max(r,.006))*2.75+2.2*grabPull.z;
+ float angle=a*2.546479+.42*depth;
+ vec2 cell=vec2(fract(angle)-.5,fract(depth)-.5);
+ float dotInk=1.-smoothstep(.20,.235,length(cell));
+ float petal=.5+.5*cos(8.*a+1.35*depth);
+ float seam=1.-smoothstep(.009,.027,abs(cell.y));
+ vec3 paper=mix(vec3(.12,.04,.14),vec3(.65,.075,.18),petal*petal);
+ vec3 ink=mix(vec3(1.,.75,.38),vec3(.55,.88,.75),.5+.5*cos(floor(depth)*3.141593));
+ vec3 tunnel=mix(paper,ink,max(dotInk,seam*.43))*smoothstep(.013,.23,r);
+ float open=smoothstep(.08,.48,grabPull.z)*(1.-smoothstep(1.17,1.99,r));
+ c=mix(c,tunnel,open);
+}
 if(kind==8) c=base*(.69+.17*sh)+.02*vec3(.57,.43,.55);
 if(kind==9) c=base*.34;
 if(kind==10) c=base*(.40+.67*smoothstep(-8.86,-6.20,p.z));
@@ -530,13 +552,12 @@ if(kind==12){
  float f=fract(sin(dot(cell,vec2(23.7,147.9)))*43758.55);
  float star=1.-smoothstep(.052,.135,length(fract(xy*43.+12.)-vec2(.46)));
  c+=star*step(.974,f)*(.62+.27*sin(clock*1.38+f*500.))*vec3(.74,.77,1.);
- // The same dots spiral away in the portal as the rabbit disappears.
- float rings=log(max(r,.01))*3.4+clock*.74+2.15*grabPull.z;
+ float rings=log(max(r,.01))*3.4+clock*.74;
  vec2 dots=vec2(a*2.864789+.39*rings,fract(rings)-.5);
  dots.x=(fract(dots.x)-.5)*1.2;
  float seed=1.-smoothstep(.135,.165,length(dots));
  vec3 ink=mix(vec3(.94,.14,.25),vec3(1.,.75,.46),.5+.5*cos(floor(rings)*3.14159));
- c=mix(c,ink,seed*smoothstep(.07,.35,r)*(1.-smoothstep(.78,.89,r))*(.22+.66*grabPull.z));
+ c=mix(c,ink,seed*smoothstep(.07,.35,r)*(1.-smoothstep(.78,.89,r))*.22);
 }
 if(kind==13){
  float a=atan(p.x,-p.z);
@@ -632,7 +653,7 @@ let U=Object.fromEntries('eye fwd right up lens flip depthPass rgb img shadowMap
 
 const omitted=new Set(['Scalloped sanctuary','Gilt frame','Afternoon | tilted still life']);
 const kinds={'Mirror floor':1,'Panoramic frieze':11,'Vault':7,'Walkable ring':8,'Outer promenade':8,'Connecting passage':8,'Promenade floor lights':13,'Outer wall lights':13,'Outer wall light loops':13,'Radial passage':10,'Dimensional whirlpool':12,'Portal barrel vault':5,'Portal cut stone':5,'Shadow at end of opening':9};
-const sways={"Twisted calligraphy":1,"Ribbon gilding":1,"Bent flower stems":2,"Folded leaves":2,"Leaf midribs":2,"Flared petals":2,"Flower heart":2,"Pollen stipples":2,"Ceiling corolla":3,"Petal veins":3,"Canopy sweep":3,"Faceted seed lanterns":4,"Lamp filaments":4,"Drifting iris motes":5,"Fluted gourd":6,"Carved stalk":6,"Stalk flutes":6,"Folded fan":7,"Curling carmine shoots":7,"Votive blades":7,"Stuffed textile anemones":8,"Winged seeds":9,"Silver garden":9,"Outer wall lights":10,"Outer wall light loops":10,"Woven vortex":10,"Vortex stitches":10,"Ground fronds":11,"Painted eye relief":12,"Jewel irises":12,"Black pupils":12,"Catchlights":12,"Floating seed eyes":13,"Seed pupils":13,"Dimensional whirlpool":14};
+const sways={"Twisted calligraphy":1,"Ribbon gilding":1,"Bent flower stems":2,"Folded leaves":2,"Leaf midribs":2,"Flared petals":2,"Flower heart":2,"Pollen stipples":2,"Ceiling corolla":3,"Oculus":17,"Oculus heart":18,"Petal veins":3,"Canopy sweep":3,"Faceted seed lanterns":4,"Lamp filaments":4,"Drifting iris motes":5,"Fluted gourd":6,"Carved stalk":6,"Stalk flutes":6,"Folded fan":7,"Curling carmine shoots":7,"Votive blades":7,"Stuffed textile anemones":8,"Winged seeds":9,"Silver garden":9,"Outer wall lights":10,"Outer wall light loops":10,"Woven vortex":10,"Vortex stitches":10,"Ground fronds":11,"Painted eye relief":12,"Jewel irises":12,"Black pupils":12,"Catchlights":12,"Floating seed eyes":13,"Seed pupils":13,"Dimensional whirlpool":14};
 function transforms(mesh,x,z){
  if(layout.shellMeshes.includes(mesh))return [0,layout.shellScale];
  let degrees=layout.artTurns[mesh]||0;

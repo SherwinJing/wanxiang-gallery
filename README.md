@@ -1,6 +1,6 @@
 # 万相回旋
 
-本分支包含[红画室](./red-studio/)和《万相回旋》。从红画室的鱼缸潜入展厅，跟上回头等你的波点兔。它钻过右边的触手丛，紧跟它的玩家会被卷起，甩进漩涡。下一间接入前，出口显示对勾，重玩只回到展厅起点。
+本分支包含[红画室](./red-studio/)和《万相回旋》。从红画室的鱼缸潜入展厅，跟上回头等你的波点兔。它钻过右边的触手丛，紧跟它的玩家会被卷起，甩向天花板正中央。花心打开后，玩家从六道圆环中穿过。下一间接入前，出口显示对勾，重玩只回到展厅起点。
 
 [主分支线上展厅](https://sherwinjing.github.io/wanxiang-gallery/) · [Fork 这个项目](https://github.com/SherwinJing/wanxiang-gallery/fork)
 
@@ -31,11 +31,11 @@ python -m http.server 8000
 | [index.html](index.html) 和 [万相衔接.js](red-studio/源文件/万相衔接.js) | 无字控件、重玩和单向出口 |
 | [roam-rabbit.js](roam-rabbit.js) 中的 `createRabbitWalker` | 兔子的路径选择、停顿和跳跃 |
 | `canStand` 和 `step` | 玩家通行范围、移动速度和跳跃 |
-| `grab`、`swing` 和 `throwForward` | 触手缠绕、第一人称回旋和抛出 |
+| `grab`、`swing` 和 `throwUp` | 触手缠绕、第一人称回旋和上抛 |
 | `vertex` 和 `frag` | 模型摆动、外墙眼睛、灯光和传送门效果 |
 | `models` 和 `rabbitAssets` | 场景、纹理和兔子模型的加载 |
 
-修改展厅代码或素材后，运行 `python red-studio/源文件/打包万相.py` 重建离线版。若分片名称变动，同时更新加载函数。进入漩涡时，最外层页面的 `window` 收到一次 `gallery:portal` 事件，`event.detail` 含 `x`、`y`、`z`。
+修改展厅代码或素材后，运行 `python red-studio/源文件/打包万相.py` 重建离线版。若分片名称变动，同时更新加载函数。穿过天花板中央的花心时，最外层页面的 `window` 收到一次 `gallery:portal` 事件，`event.detail` 含玩家的 `x`、`y`、`z`。
 
 ## 提交修改
 
