@@ -1,6 +1,8 @@
 # 万相回旋
 
-本分支包含[红画室](./red-studio/)和《万相回旋》。从红画室的鱼缸潜入展厅，跟上回头等你的波点兔。它钻过右边的触手丛，紧跟它的玩家会被卷起，甩向天花板正中央。花心打开后，玩家从六道圆环中穿过。下一间接入前，出口显示对勾，重玩只回到展厅起点。
+本分支包含[红画室](./red-studio/)和《万相回旋》。从红画室的鱼缸潜入展厅。按住前进可以跟着电光蓝兔绕厅跑，转动视角可自行选路。兔子在触手丛前跃起，散成蓝色和玫红色的碎片。触手把玩家卷起，甩向天花板正中央。下一间尚未接入，穿过花心看到对勾即为通关。重玩只回到《万相回旋》的起点。
+
+南瓜的点列和墙顶的网纹参考[草间弥生的南瓜绘画](https://www.davidzwirner.com/exhibitions/2023/exceptional-works-yayoi-kusama)。四朵花参考[《I Spend Each Day Embracing Flowers》](https://www.davidzwirner.com/exhibitions/2023/yayoi-kusama-i-spend-each-day-embracing-flowers/press-release)。运行时重塑原场景的网格。兔子碎片保留原有贴图，聚向顶心后，花瓣和出口也变成电光蓝、玫红和薄荷绿。
 
 [主分支线上展厅](https://sherwinjing.github.io/wanxiang-gallery/) · [Fork 这个项目](https://github.com/SherwinJing/wanxiang-gallery/fork)
 
