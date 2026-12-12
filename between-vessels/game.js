@@ -391,9 +391,20 @@
       && Math.abs(player.y - artifact.y) < 1.35;
   }
 
-  function interactable() {
+  function collectNearbySeal() {
+    if (collected === 3) return;
     const index = seals.findIndex((token, i) => !(collected & (1 << i)) && near(token));
-    if (index !== -1) return { id: "seal", index, label: "Collect" };
+    if (index === -1) return;
+    collected |= 1 << index;
+    prepareWalls();
+    graphics.setPortalOpen(collected === 3);
+    checkpoint = collected === 2 ? 0 : Math.max(checkpoint, seals[index].index);
+    sound.play("seal");
+    updateRoute();
+    showMessage(collected === 3 ? "◆  ◆   ·   Vortex open" : "◆  ◇", 1.65);
+  }
+
+  function interactable() {
     if (collected !== 3 && (near(exit) || (player.feet === 9 && Math.hypot(player.x-exit.x, player.z-exit.z)<1.62))) {
       return { id: "recall", label: "Find seal" };
     }
@@ -439,15 +450,7 @@
   function interact() {
     const action = interactable();
     if (!action) return;
-    if (action.id === "seal") {
-      collected |= 1 << action.index;
-      prepareWalls();
-      graphics.setPortalOpen(collected === 3);
-      checkpoint = collected === 2 ? 0 : Math.max(checkpoint, seals[action.index].index);
-      sound.play("seal");
-      updateRoute();
-      showMessage(collected === 3 ? "◆  ◆   ·   Vortex open" : "◆  ◇", 1.65);
-    } else if (action.id === "hold" || action.id === "release") {
+    if (action.id === "hold" || action.id === "release") {
       holdTime = action.id === "hold" ? 3 : 0;
       sound.play("land", 4);
     } else if (action.id === "recall") {
@@ -615,6 +618,7 @@
     }
 
     followSteps(Math.hypot(player.x-x0-carryX, player.z-z0-carryZ), player.y-y0, wasGrounded, impact);
+    collectNearbySeal();
     enterBottle(y0);
     if (mode === "won") return;
     if (player.y < dropLimit || player.y > riseLimit || Math.abs(player.x) > 27 ||
@@ -678,7 +682,7 @@
     const destination = artifact ? [artifact.x, artifact.y, artifact.z]
       : [surface.x, surface.y + surface.gravity * .38, surface.z];
     const [cx, cy, visible, angle] = graphics.project(destination);
-    const atDestination = action && ["seal", "recall"].includes(action.id);
+    const atDestination = action?.id === "recall";
     $("waypoint").hidden = !visible || !!atDestination;
     $("direction").hidden = visible || !!atDestination;
     if (visible) {
