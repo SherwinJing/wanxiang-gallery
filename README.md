@@ -2,7 +2,7 @@
 
 从[红画室](./red-studio/)的鱼缸潜入《万相回旋》。按住前进，跟着电光蓝兔绕厅跑。兔子跳开后，脚印才睁眼。它第一次回头后，地板逐渐变成镜面，圆点从脚边升起。
 
-墙上的漩涡睁眼时，跟着兔子走进触手丛。兔子在半空碎开，一道蓝色波纹从它身上漫过整个展厅。触手把玩家甩向天花板正中央，三层花瓣交错旋转，露出通往下一间的出口。下一间尚未接入，穿过花心看到对勾即为通关。重玩只回到《万相回旋》的起点。
+墙上的漩涡睁眼时，跟着兔子走进触手丛。兔子在半空碎开，一道蓝色波纹从它身上漫过整个展厅。触手把玩家甩向天花板正中央，三层花瓣交错旋转，露出通往下一间的出口。镜头在花心翻转一圈，视野拉开再收回。跟着蓝釉陶兔落到[《瓶与瓶之间》](./between-vessels/)的起点。开启减少动态效果可跳过翻转。
 
 南瓜的点列和墙顶的网纹参考[草间弥生的南瓜绘画](https://www.davidzwirner.com/exhibitions/2023/exceptional-works-yayoi-kusama)。四朵花参考[《I Spend Each Day Embracing Flowers》](https://www.davidzwirner.com/exhibitions/2023/yayoi-kusama-i-spend-each-day-embracing-flowers/press-release)。运行时重塑原场景的网格。兔子碎片保留原有贴图，聚向顶心后，花瓣和出口也变成电光蓝、玫红和薄荷绿。
 
@@ -11,6 +11,8 @@
 ## 操作
 
 转动视角可以自由探索。走上侧桥后，箭头会朝中央展台依次亮起。沿箭头走回展台，面向兔子按住前进，就能继续追逐。
+
+落到陶盘后重新按前进键开始走动。空格跳跃，E 拾取陶印，Q 翻转重力。详见[第三间操作说明](./between-vessels/README.md)。
 
 | 操作 | 按键 |
 | --- | --- |
@@ -35,6 +37,7 @@ python -m http.server 8000
 | 文件或函数 | 修改内容 |
 | --- | --- |
 | [index.html](index.html) 和 [万相衔接.js](red-studio/源文件/万相衔接.js) | 无字控件、重玩和单向出口 |
+| [花心出口.js](red-studio/源文件/花心出口.js) 和 [game.js](between-vessels/game.js) | 预载陶盘，穿过花心后交接镜头、音效和输入 |
 | [roam-rabbit.js](roam-rabbit.js) 中的 `createRabbitWalker` | 兔子的路径选择、停顿和跳跃 |
 | `canStand` 和 `step` | 玩家通行范围、移动速度和跳跃 |
 | `grab`、`swing` 和 `throwUp` | 触手缠绕、第一人称回旋和上抛 |

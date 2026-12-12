@@ -94,7 +94,7 @@ const duet=deskDuet(set.studioTable,roaming,stage,score,hint,reduced,nearDesk);
 input=walkInput({stage,canvas,held,score,onInteract:primary});
 input.music({playing:score.playing,muted:score.muted});
 const exits=roomExits(set,stage,camera,focus,reduced);
-const gallery=linkGallery(stage,water);
+const gallery=linkGallery(stage,water,score);
 const gesture=gestureGuide(stage,camera),guidePoint=new T.Vector3();
 let still;
 const home=V(0,0,0);

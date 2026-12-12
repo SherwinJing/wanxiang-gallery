@@ -164,7 +164,9 @@ function swing(dt){
   p.yaw=lerp(a.yaw,a.targetYaw,aim);
   const elevation=center===1?Math.PI/2:Math.atan2(6.48-eyeHeight,Math.hypot(p.x,p.z));
   p.pitch=lerp(a.pitch,elevation,aim);
-  p.roll=a.bank*(1-aim);
+  // Bank into the last stretch of the tunnel at the speed of the next camera.
+  const dive=a.quiet?0:Math.max(0,(u-.78)/.22);
+  p.roll=a.bank*(1-aim)-.4*dive*dive;
   ridePull[1]=a.energy*(1-aim)+(a.quiet?0:.80*Math.sin(Math.PI*u));
   ridePull[2]=u;
   ridePull[3]=a.grip*(1-ease(u/.31));
@@ -749,14 +751,20 @@ if(kind==21){
 if(kind==7&&grabPull.z>0.){
  // Recess the painted dots into the vault behind the opening petals.
  float r=length(p.xz),a=atan(p.z,p.x);
- float depth=log(max(r,.006))*2.75+2.2*grabPull.z;
+ float through=max(0.,grabPull.z-1.);
+ float rush=smoothstep(.75,1.65,grabPull.z)*chase.w;
+ float depth=log(max(r,.006))*2.75+2.2*min(1.,grabPull.z)-through*(1.4+1.8*rush);
  float angle=a*2.546479+.42*depth;
  vec2 cell=vec2(fract(angle)-.5,fract(depth)-.5);
- float dotInk=1.-smoothstep(.20,.235,length(cell));
+ float dotInk=1.-smoothstep(.20,.235,length(cell*vec2(1.,1.-.41*rush)));
  float petal=.5+.5*cos(8.*a+1.35*depth);
  float seam=1.-smoothstep(.009,.027,abs(cell.y));
  vec3 paper=mix(vec3(.006,.004,.07),vec3(.05,.14,.93),petal*petal);
  vec3 ink=mix(vec3(1.,.07,.55),vec3(.35,1.,.92),.5+.5*cos(floor(depth)*3.141593));
+ // Let the porcelain and the ochre seal bleed outwards through the last rings.
+ float glaze=smoothstep(.06,1.03,through+.14-r*.81);
+ paper=mix(paper,mix(vec3(.26,.14,.23),vec3(.82,.58,.50),petal),glaze);
+ ink=mix(ink,vec3(1.,.87,.61),glaze);
  vec3 tunnel=mix(paper,ink,max(dotInk,seam*.43))*smoothstep(.013,.23,r);
  float open=smoothstep(.08,.48,grabPull.z)*(1.-smoothstep(1.17,1.99,r));
  c=mix(c,tunnel,open);
@@ -1217,6 +1225,7 @@ function draw(reflecting,visible){
  const shadowOnly=!visible;
  seti('isRabbit',0);
  for(const b of shapes){
+  if(ridePull[2]>1&&b.kind!==7)continue;
   if(reflecting&&[1,8,10,17,25].includes(b.kind))continue;
   if(shadowOnly&&[1,7,8,10,11,12,17,27].includes(b.kind))continue;
   if(visible&&b.bounds&&!visible(b.bounds,reflecting))continue;
@@ -1227,7 +1236,7 @@ function draw(reflecting,visible){
   if(b.kind===27)gl.drawElementsInstanced(gl.TRIANGLES,b.count,gl.UNSIGNED_INT,0,9);
   else gl.drawElements(gl.TRIANGLES,b.count,gl.UNSIGNED_INT,0);
  }
- if(!shadowOnly){
+ if(!shadowOnly&&ridePull[2]<=1){
   if(!motionPaused&&walker.state.hop>=3&&ridePull[2]<.63){
    seti('sway',0);seti('kind',26);gl.bindVertexArray(null);
    gl.drawArraysInstanced(gl.TRIANGLES,0,12*8*6,48*3);
@@ -1285,6 +1294,14 @@ function render(clock){
 window.addEventListener('resize',()=>{dirty=true});
 wireControls();let last=performance.now(),t=0,carry=0;
 function loop(now){
+ // Only the vault is still visible. Keep it travelling behind the expanding opening.
+ if(portalReached&&!motionPaused&&ridePull[2]<2.5){
+  const s=ridePull[2]=Math.min(2.5,ridePull[2]+Math.min(.08,(now-last)/1000));
+  const u=(s-1)/2.02;
+  player.roll=-.4-(Math.PI*2-.4)*u*(1+u-u*u);
+  ridePull[1]=.8*Math.sin(Math.PI*u);
+  render(t);last=now;requestAnimationFrame(loop);return;
+ }
  if(window.gallerySleeping||(!playing&&!dirty)){last=now;requestAnimationFrame(loop);return;}
  const dt=Math.min(.080,(now-last)/1000);last=now;carry+=dt;
  while(carry>=1/120){step(1/120);if(playing)walker.update(1/120,player);carry-=1/120}

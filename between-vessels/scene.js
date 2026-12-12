@@ -791,7 +791,8 @@
       }
       outline.begin(width, height);
       const aspect = width / height;
-      projection = createProjection(aspect, (portrait ? 43 : aspect < 1 ? 78 : 66) * Math.PI / 180);
+      const fov = portrait ? 43 : (aspect < 1 ? 78 : 66) + (camera.fovOffset || 0);
+      projection = createProjection(aspect, fov * Math.PI / 180);
       view = createView(camera.yaw, camera.pitch, camera.roll, camera.eye);
       gl.uniformMatrix4fv(uniforms.Projection, false, projection);
       gl.uniformMatrix4fv(uniforms.View, false, view);

@@ -37,6 +37,8 @@
   let drag = null;
   let lockStart = -Infinity;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const viaGallery = parent !== window && new URLSearchParams(location.search).get("from") === "wanxiang";
+  let quietArrival = false;
   const head = { dx:0, dy:0, stride:0, walk:0, dip:0, spring:0, step:0 };
   let turnStart = 0, turnPhase = 1, turnLength = .4;
   let player;
@@ -197,7 +199,8 @@
       window.location.reload();
       return;
     }
-    sound.unlock();
+    const landing = mode === "landing";
+    if (!landing) sound.unlock();
     if (!boot()) return;
     const began = mode === "intro" || mode === "won";
     if (began) reset();
@@ -207,7 +210,70 @@
     setPlaying(true);
     canvas.focus({ preventScroll: true });
     showMessage("");
-    lockPointer();
+    if (!landing) lockPointer();
+  }
+
+  // Render the actual starting platform once, then wait without advancing the guide or physics.
+  function prepareArrival() {
+    mode = "waiting";
+    if (!boot()) {
+      parent.postMessage("vessels:error", "*");
+      return;
+    }
+    reset();
+    viewport.classList.add("in-game");
+    $("cover").hidden = true;
+    viewport.querySelector("header").hidden = true;
+    function drawEntrance(t) {
+      const camera = firstPersonCamera();
+      const height = (1-t)*(1-t)*(1+2*t);
+      const rush = Math.sin(Math.PI*t);
+      camera.eye[0] += .68 * rush * Math.sin(2*Math.PI*t);
+      camera.eye[1] += 2.35 * height;
+      camera.eye[2] += 1.34 * height;
+      // Keep the blue hare in the opening, then settle into the player's own view.
+      const [x,y,z] = guide.pose.center;
+      const dx = x - camera.eye[0], dz = camera.eye[2] - z;
+      camera.yaw += (Math.atan2(dx,dz) - camera.yaw) * height;
+      camera.pitch += (Math.atan2(y - camera.eye[1],Math.hypot(dx,dz)) - camera.pitch) * height;
+      // Carry the vault's angular velocity across the threshold, then ease to rest.
+      const turn = t*(1+t-t*t);
+      camera.roll = (Math.PI*2 - .4) * (1-turn);
+      camera.fovOffset = 21 * Math.sin(2*Math.PI*t) * (1-t) + 6 * rush;
+      graphics.render(camera, { time:0, guide:guide.pose });
+    }
+    window.addEventListener("load", () => {
+      drawEntrance(0);
+      parent.postMessage("vessels:ready", "*");
+    }, {once:true});
+    window.addEventListener("message", (event) => {
+      if (event.source !== parent || event.data?.type !== "vessels:enter" || mode !== "waiting") return;
+      mode = "landing";
+      quietArrival = event.data.quiet || reduceMotion.matches;
+      if (event.data.muted) $("sound").click();
+      const duration = quietArrival ? 240 : 2020;
+      const start = performance.now();
+      drawEntrance(quietArrival ? 1 : 0);
+      parent.postMessage("vessels:visible", "*");
+      function settle(now) {
+        const t = clamp((now - start) / duration, 0, 1);
+        if (t < 1) {
+          if (!quietArrival) drawEntrance(t);
+          requestAnimationFrame(settle);
+          return;
+        }
+        viewport.querySelector("header").hidden = false;
+        if (!quietArrival) head.spring = -.85;
+        startGame();
+        draw();
+        canvas.classList.add("ready");
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(settle);
+    });
+    // A portal is not a browser gesture. Unlock sound on the next real input.
+    document.addEventListener("pointerdown", sound.unlock, { capture:true, once:true });
+    document.addEventListener("keydown", sound.unlock, { capture:true, once:true });
   }
 
   function pause() {
@@ -225,7 +291,7 @@
     updateRoute();
     sound.play("win");
     setPlaying(false);
-    bloom.animate([{opacity:reduceMotion.matches ? .3 : 1},{opacity:0}],
+    bloom.animate([{opacity:quietArrival || reduceMotion.matches ? .3 : 1},{opacity:0}],
       {duration:820,easing:"ease-out"});
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     setOverlay("Between Vessels", "Through", "2 / 2 seals   ·   " + deaths + (deaths === 1 ? " fall" : " falls"), "Replay");
@@ -280,7 +346,7 @@
     manualGravity = -manualGravity;
     turnStart = cameraRoll;
     turnPhase = 0;
-    turnLength = reduceMotion.matches ? dt : Math.max(.10, .40 * Math.abs((manualGravity < 0 ? Math.PI : 0) - turnStart) / Math.PI);
+    turnLength = quietArrival || reduceMotion.matches ? dt : Math.max(.10, .40 * Math.abs((manualGravity < 0 ? Math.PI : 0) - turnStart) / Math.PI);
     head.walk = head.spring = head.step = head.dip = 0;
     // The center and horizontal momentum stay continuous during a midair reversal.
     player.vy = -player.gravity * clamp(Math.abs(player.vy) * .55, 3.2, 8.5);
@@ -356,7 +422,7 @@
       return;
     }
     const t = clamp((depth-1.39)/(exit.depth-1.60),0,1);
-    bloom.style.opacity = String(t*t*(3-2*t) * (reduceMotion.matches ? .3 : 1));
+    bloom.style.opacity = String(t*t*(3-2*t) * (quietArrival || reduceMotion.matches ? .3 : 1));
     if (depth >= exit.depth && player.gravity === 1 && player.vy < 0) win();
   }
 
@@ -377,7 +443,7 @@
   }
 
   function followSteps(distance, deltaY, wasGrounded, impact) {
-    if (reduceMotion.matches) {
+    if (quietArrival || reduceMotion.matches) {
       head.walk = head.dip = head.spring = head.step = 0;
       return;
     }
@@ -569,7 +635,8 @@
 
   function press(code, repeated = false) {
     if (mode !== "playing") return;
-    if (movement.has(code)) keys.add(code);
+    // Holding W through the previous room must not walk off the first plate.
+    if (movement.has(code) && (!viaGallery || !repeated)) keys.add(code);
     if (repeated) return;
     if (code === "Space") jumpBuffer = .13;
     if (code === "KeyF") {
@@ -708,5 +775,6 @@
   });
   if (touchScreen.matches) $("interaction").querySelector("kbd").textContent = "◇";
   $("fullscreen").hidden = !viewport.requestFullscreen;
-  requestAnimationFrame(frame);
+  if (viaGallery) prepareArrival();
+  else requestAnimationFrame(frame);
 })();

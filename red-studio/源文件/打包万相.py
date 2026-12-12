@@ -10,9 +10,11 @@ output = room / '游戏资源' / '万相回旋.html'
 html = (repo / 'index.html').read_text(encoding='utf-8')
 js = (repo / 'roam-rabbit.js').read_text(encoding='utf-8')
 bridge = (room / '源文件' / '万相衔接.js').read_text(encoding='utf-8')
+portal = (room / '源文件' / '花心出口.js').read_text(encoding='utf-8')
+portal_tag = '<script defer src="./red-studio/源文件/花心出口.js" data-vessels="./between-vessels/index.html"></script>'
 tag = '<script defer src="./roam-rabbit.js"></script>'
 bridge_tag = '<script defer src="./red-studio/源文件/万相衔接.js"></script>'
-if html.count(tag) != 1 or html.count(bridge_tag) != 1 or '</script' in (js + bridge).lower():
+if any(html.count(t) != 1 for t in (tag, bridge_tag, portal_tag)) or '</script' in (js + bridge + portal).lower():
     raise ValueError('万相入口已变更，请检查衔接位置。')
 
 # 保留原加载器拼接、解压的顺序，连同外廊、壁画和兔子一并内嵌。
@@ -42,5 +44,6 @@ for name, chunk in parts.items():
     scripts.append(f'<script type="application/octet-stream" id="{name}">{payload}</script>')
 scripts.append(f'<script>\n{js}\n</script>')
 html = html.replace(tag, '\n'.join(scripts)).replace(bridge_tag, f'<script>\n{bridge}\n</script>')
+html = html.replace(portal_tag, f'<script data-vessels="../../between-vessels/index.html">\n{portal}\n</script>')
 output.write_bytes(html.encode('utf-8'))
 print(f'{len(parts)} 片 · {output.name} {output.stat().st_size} 字节')

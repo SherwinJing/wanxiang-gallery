@@ -1,5 +1,5 @@
-// The two games own separate WebGL contexts. Only the visible room keeps rendering.
-export function linkGallery(stage,water){
+// Each game owns a WebGL context. Only the visible room keeps rendering.
+export function linkGallery(stage,water,score){
   let frame,ready=false,visiting=false;
   function load(){
     if(frame||new URLSearchParams(location.search).get('room')==='red')return;
@@ -18,6 +18,10 @@ export function linkGallery(stage,water){
     frame.focus();
   }
   window.addEventListener('redroom:exit',e=>{if(e.detail.via==='water')visit();});
+  window.addEventListener('vessels:opening',()=>{
+    score.finish();
+    document.getElementById('score-toggle').style.display='none';
+  },{once:true});
   document.getElementById('score-toggle').addEventListener('click',()=>{
     if(visiting)frame.focus();
   });
@@ -27,10 +31,10 @@ export function linkGallery(stage,water){
     if(msg?.type==='wanxiang:ready'&&!ready){
       ready=true;
       if(msg.preview?.startsWith('data:image/jpeg;base64,'))water.preview(msg.preview);
+      window.dispatchEvent(new Event('gallery:ready'));
       visit();
     }else if(msg?.type==='wanxiang:portal'&&visiting){
-      // The host connects the next room to the gallery's own exit event.
-      window.dispatchEvent(new CustomEvent('gallery:portal',{detail:msg.detail}));
+      window.dispatchEvent(new CustomEvent('gallery:portal',{detail:{...msg.detail,quiet:msg.quiet,muted:score.muted}}));
     }else if(msg?.type==='wanxiang:error'){
       stage.dataset.galleryError='true';
     }

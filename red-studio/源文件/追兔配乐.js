@@ -149,6 +149,16 @@ export function createChaseScore({onState} = {}) {
     if (context && context.state !== 'closed') context.close().catch(() => {});
     report();
   }
+  function finish() {
+    if (dead) return;
+    listeners.abort();
+    clearTimeout(pauseTimer);
+    dead = true;
+    if (context && context.state !== 'closed') {
+      master.gain.setTargetAtTime(0, context.currentTime, .12);
+      setTimeout(() => context.close().catch(() => {}), 700);
+    }
+  }
   const listeners = new AbortController(), options = {capture:true, signal:listeners.signal};
   for (const name of ['pointerdown','click','keydown']) window.addEventListener(name, gesture, options);
   window.addEventListener('blur', blur, options); window.addEventListener('focus', focus, options);
@@ -157,5 +167,5 @@ export function createChaseScore({onState} = {}) {
   }, options);
   document.addEventListener('visibilitychange', visibility, options);
   queueMicrotask(report);
-  return {unlock, cue, note, toggle, get muted() { return muted; }, get playing() { return playing(); }};
+  return {unlock, cue, note, toggle, finish, get muted() { return muted; }, get playing() { return playing(); }};
 }
