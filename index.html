@@ -13,12 +13,12 @@ button:disabled{opacity:.6;cursor:default}button:focus-visible{outline:2px solid
 #reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:6px;height:6px;border-radius:50%;background:#ffe5c5bb;box-shadow:0 1px 6px #261828;pointer-events:none}
 #notice{position:absolute;top:71%;left:50%;transform:translateX(-50%);pointer-events:none;padding:5px 11px;border:1px solid var(--line);background:var(--pane);border-radius:7px;white-space:nowrap;font-size:13px}
 #touch{display:none} @media (pointer:coarse){#keys{display:none}body.playing #touch{display:block}#touch button{position:absolute;width:42px;height:42px;padding:0;background:#2c1e34cf;color:var(--cream);border:1px solid var(--line);touch-action:none;user-select:none}#touch [data-key=KeyW]{left:60px;bottom:100px}#touch [data-key=KeyA]{left:15px;bottom:55px}#touch [data-key=KeyS]{left:60px;bottom:55px}#touch [data-key=KeyD]{left:105px;bottom:55px}#touch [data-key=Space]{right:19px;bottom:63px;width:56px;height:56px} }
-</style></head><body>
+#grab-hint{position:absolute;top:61%;left:50%;transform:translateX(-50%);background:#25182cec;color:#ffe2b6;border:1px solid #e6af8ca0;border-radius:8px;padding:7px 11px;font-size:13px;pointer-events:none;white-space:nowrap}#grab-hint[hidden]{display:none}</style></head><body>
 <canvas aria-label="万相回旋第一人称三维展厅"></canvas><header><h1>万相回旋</h1></header>
 <div id="entry"><p id="status" role="status">正在加载三维场景…</p><button id="enter" disabled>开始漫游</button></div>
-<div id="reticle" hidden></div><div id="notice" hidden>浮空洞口</div>
-<div id="toolbar"><button id="reset" disabled>回到起点</button><button id="motion" disabled aria-pressed="false">暂停装置动态</button></div>
-<div id="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动　<kbd>空格</kbd> 跳跃　鼠标环视</div>
+<div id="reticle" hidden></div><div id="grab-hint" hidden></div><div id="notice" hidden>浮空洞口</div>
+<div id="toolbar"><button id="reset" disabled>回到起点</button><button id="motion" disabled aria-pressed="false">暂停场景动态</button></div>
+<div id="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动　<kbd>Shift</kbd> 加速　<kbd>空格</kbd> 跳跃　鼠标环视</div>
 <div id="touch"><button data-key="KeyW" aria-label="前进">上</button><button data-key="KeyA" aria-label="左移">左</button><button data-key="KeyS" aria-label="后退">下</button><button data-key="KeyD" aria-label="右移">右</button><button data-key="Space">跳跃</button></div>
-<script defer src="./roam-live.js"></script>
+<script defer src="./roam-rabbit.js"></script>
 </body></html>
