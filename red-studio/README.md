@@ -1,5 +1,7 @@
 # 金鱼缸旁的蓝椅子
 
+**[在线试玩 · 从红画室开始](https://sherwinjing.github.io/wanxiang-gallery/red-studio/)**
+
 用浏览器打开 [index.html](./index.html) 即可从红画室出发。也可按[仓库首页](../README.md)的方法启动静态服务器，访问 [/red-studio/](http://localhost:8000/red-studio/)。需要 WebGL 2。离线分发时，请把 `red-studio` 和 `between-vessels` 两个目录放在同一级。
 
 ## 操作

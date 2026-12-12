@@ -7,7 +7,7 @@ from pathlib import Path
 room = Path(__file__).resolve().parents[1]
 repo = room.parent
 output = room / '游戏资源' / '万相回旋.html'
-html = (repo / 'index.html').read_text(encoding='utf-8')
+html = (repo / 'gallery.html').read_text(encoding='utf-8')
 js = (repo / 'roam-rabbit.js').read_text(encoding='utf-8')
 bridge = (room / '源文件' / '万相衔接.js').read_text(encoding='utf-8')
 portal = (room / '源文件' / '花心出口.js').read_text(encoding='utf-8')

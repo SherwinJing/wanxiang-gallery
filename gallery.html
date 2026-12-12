@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>万相回旋 · 第一人称漫游</title>
+<meta name="description" content="沿着环形步道，走进万相回旋三维展厅。">
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#181221}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+button{width:46px;height:46px;padding:0;display:grid;place-items:center;border:0;background:#f6ecd7;color:#213e78;border-radius:50%;box-shadow:0 1px 6px #25182b66;cursor:pointer;touch-action:none;user-select:none}
+button:disabled{opacity:.6;cursor:default}
+button:focus-visible{outline:2px solid #f0a780;outline-offset:3px}
+button svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#entry{position:absolute;left:50%;bottom:12%;transform:translateX(-50%)}
+#enter{width:62px;height:62px}
+#toolbar{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:max(14px,env(safe-area-inset-left));display:flex;gap:8px}
+#music[hidden],#motion[aria-pressed=true] svg:first-child,#motion[aria-pressed=false] svg:last-child,body[data-complete] #toolbar{display:none}
+#reticle{position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none;top:50%;width:6px;height:6px;border-radius:50%;background:#ffe5c5bb;box-shadow:0 1px 6px #261828}
+body[data-riding] #reticle,#touch{display:none}
+@media(pointer:coarse){
+  #toolbar{bottom:auto;top:max(12px,env(safe-area-inset-top))}
+  body.playing:not([data-riding]) #touch{display:block}
+  #touch button{position:absolute;width:44px;height:44px}
+  #touch [data-key=KeyW]{left:60px;bottom:100px}
+  #touch [data-key=KeyA]{left:15px;bottom:55px}
+  #touch [data-key=KeyS]{left:60px;bottom:55px}
+  #touch [data-key=KeyD]{left:105px;bottom:55px}
+  #touch [data-key=Space]{right:19px;bottom:63px;width:56px;height:56px}
+}
+</style>
+</head>
+<body>
+<canvas aria-label="万相回旋第一人称三维展厅"></canvas>
+<div id="entry">
+  <p id="status" role="status" hidden></p>
+  <button id="enter" aria-label="进入万相回旋" disabled></button>
+</div>
+<div id="reticle" hidden></div>
+<div id="notice" hidden></div>
+<div id="toolbar">
+  <button id="reset" aria-label="回到展厅起点" disabled></button>
+  <button id="motion" aria-label="减少动态效果" disabled aria-pressed="false"></button>
+  <button id="music" aria-label="背景音乐" hidden aria-pressed="false"></button>
+</div>
+<div id="touch">
+  <button data-key="KeyW" aria-label="前进"></button>
+  <button data-key="KeyA" aria-label="左移"></button>
+  <button data-key="KeyS" aria-label="后退"></button>
+  <button data-key="KeyD" aria-label="右移"></button>
+  <button data-key="Space" aria-label="跳跃"></button>
+</div>
+<script defer src="./roam-rabbit.js"></script>
+<script defer src="./between-vessels/music.js"></script>
+<script defer src="./red-studio/源文件/花心出口.js" data-vessels="./between-vessels/index.html"></script>
+<script defer src="./red-studio/源文件/万相衔接.js"></script>
+</body>
+</html>
