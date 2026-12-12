@@ -1,131 +1,68 @@
-function createRabbitWalker(layout, canStand, random=Math.random){
- const radians=d=>d*Math.PI/180;
- const polar=(r,a)=>[Math.sin(a)*r,-Math.cos(a)*r];
- const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
- const nudge=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];
- const smooth=t=>{const u=Math.max(0,Math.min(1,t));return u*u*(3-2*u)};
- const turn=(a,b,k)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k;
- const nodes=[];
- const add=(v,region)=>{nodes.push({v,region,next:[]});return nodes.length-1};
- const join=(a,b)=>{nodes[a].next.push(b);nodes[b].next.push(a)};
- const center=add([0,0],'inner');
- const spokes=layout.spokes;
- const angles=[...new Set([...Array.from({length:20},(_,i)=>i*18),...spokes])].sort((a,b)=>a-b);
- const inside=angles.map(a=>add(polar(2.85,radians(a)),'inner'));
- const outside=angles.map(a=>add(polar(9.67,radians(a)),'outer'));
- for(let i=0;i<angles.length;i++){
-  join(inside[i],inside[(i+1)%angles.length]);join(outside[i],outside[(i+1)%angles.length]);
-  if(i%2===0)join(center,inside[i]);
+function createRabbitWalker(){
+ // The rabbit waits at the mouth of the thicket until the player enters.
+ const route=[[.78,-.87],[.53,-1.56],[.94,-2.18],[1.61,-2.54],[1.85,-3.38],
+              [1.03,-3.60],[.37,-4.04],[-.19,-4.80]];
+ const b={};
+ let stride=null,rest=0;
+ function reset(){
+  stride=null;rest=0;
+  Object.assign(b,{x:route[0][0],z:route[0][1],y:.068,yaw:-.29,pitch:0,phase:0,
+   activity:0,head:0,sniff:0,squat:0,age:0,speed:0,hop:0});
  }
- for(const degrees of spokes){
-  const a=radians(degrees),i=angles.indexOf(degrees);
-  const break1=add(polar(4.7,a),'passage'),break2=add(polar(7.45,a),'passage');
-  join(inside[i],break1);join(break1,break2);join(break2,outside[i]);
- }
- const portalView=add([0,-4.95],'inner');join(portalView,inside[angles.indexOf(0)]);
- const start=add([.72,-.77],'inner');join(start,center);join(start,inside[angles.indexOf(36)]);join(start,inside[angles.indexOf(0)]);
- const choose=list=>list[Math.floor(random()*list.length)];
- const closest=(x,test)=>nodes.reduce((p,n,i)=>test(n)&&distance(x,n.v)<p.d?{i,d:distance(x,n.v)}:p,{i:start,d:Infinity}).i;
- function route(from,to){
-  const cost=nodes.map(()=>Infinity),prev=nodes.map(()=>-1),work=new Set(nodes.map((_,i)=>i));cost[from]=0;
-  while(work.size){
-   const i=[...work].reduce((best,key)=>cost[key]<cost[best]?key:best);
-   work.delete(i);
-   if(i===to)break;
-   for(const j of nodes[i].next){
-    const v=cost[i]+distance(nodes[i].v,nodes[j].v);
-    if(v<cost[j]){cost[j]=v;prev[j]=i;}
-   }
-  }
-  const path=[];
-  for(let i=to;i!==from&&i!==-1;i=prev[i])path.unshift(i);
-  return path;
- }
- let pos=[...nodes[start].v],current=start,target=inside[angles.indexOf(36)],path=[target];
- let wait=.62,settle=0,clock=0,hop=null,heading=.12,turnTarget=.12,phase=0,hopId=0;
- let nextOuter=2+Math.floor(random()*2),outerStops=0,tip=0,focus=0,observing=0,bogged=0;
- const state={x:pos[0],z:pos[1],y:.068,yaw:heading,pitch:0,phase:0,activity:0,head:0,sniff:0,squat:0,age:0,speed:0,hop:0};
- function plan(){
-  const region=nodes[current].region;
-  if(region==='outer'){
-   outerStops++;
-   const loopIndex=outside.indexOf(current);
-   const step=choose([2,3,4,5,6])*(random()<.5?-1:1);
-   target=outerStops<2||random()<.53?outside[(loopIndex+step+outside.length)%outside.length]:choose(inside);
-   if(nodes[target].region==='inner'){outerStops=0;nextOuter=2+Math.floor(random()*3);}
-  }else{
-   const goOutside=--nextOuter<=0||random()<.21;
-   if(goOutside){target=choose(outside);outerStops=0;}
-   else {
-    const alternatives=[...inside,portalView,center].filter(i=>i!==current&&distance(pos,nodes[i].v)>1.35);
-    target=choose(alternatives);
-   }
-  }
-  path=route(current,target);
- }
- function enterHop(player){
-  if(!path.length){plan();if(!path.length)return;}
-  const goal=nodes[path[0]].v,dist=distance(pos,goal);
-  if(dist<.037){current=path.shift();return enterHop(player);}
-  const len=Math.min(dist,.47+random()*.37),to=nudge(pos,goal,len/dist);
-  const person=[player.x,player.z];
-  if(distance(to,person)<.58&&distance(to,person)<distance(pos,person)-.02){
-   bogged+=.39;wait=.36;observing=.40;
-   if(bogged>1.5){
-    const region=nodes[current].region;
-    if(region!=='passage'){
-     current=closest(pos,n=>n.region===region);
-     const alternatives=(region==='outer'?outside:inside).filter(i=>distance(nodes[i].v,person)>1.0);
-     target=choose(alternatives);path=route(current,target);
-     if(distance(pos,nodes[current].v)>.04)path.unshift(current);
-    }else if(distance(pos,nodes[current].v)>.08)path.unshift(current);
-    bogged=0;
-   }
+ function update(dt,p){
+  if(!motionPaused)b.age+=dt;
+  if(ride?.release){
+   const a=ride.release.rabbit,t=ease(ridePull[2]/.74);
+   b.x=lerp(a.x,0,t);b.z=lerp(a.z,-7.25,t);
+   b.y=lerp(a.y,2.32,t)+.61*Math.sin(t*Math.PI);
+   b.yaw=lerp(a.yaw,angleTo(a.yaw,Math.PI),ease(t*2));
+   b.pitch=-.46*Math.sin(Math.PI*t);b.phase=t;b.activity=1;b.head=a.head*(1-t);b.squat=a.squat*(1-t);
    return;
   }
-  if(!canStand(to[0],to[1])){wait=.24;path=[];current=closest(pos,n=>n.region!=='passage');return;}
-  const directed=Math.atan2(to[0]-pos[0],to[1]-pos[1]);
-  const bend=Math.abs(Math.atan2(Math.sin(directed-heading),Math.cos(directed-heading)));
-  if(bend>1.12){turnTarget=directed;wait=.20;observing=.26;return;}
-  turnTarget=directed;bogged=0;
-  hop={from:pos,to,t:0,d:.31+len*.21+random()*.065,height:.086+len*.17+random()*.045,finish:dist-len<.008,len};
-  hopId++;phase=0;
- }
- function update(dt,player){
-  clock+=dt;state.age=clock;
-  heading=turn(heading,turnTarget,1-Math.exp(-dt*(hop?12:7.6)));
-  if(hop){
-   hop.t+=dt;phase=Math.min(1,hop.t/hop.d);
-   const land=smooth(phase),u=.69*land+.31*phase;
-   pos=nudge(hop.from,hop.to,u);
-   state.y=.068+hop.height*Math.pow(Math.sin(Math.PI*phase),1.18);
-   state.speed=hop.len/hop.d;state.activity=1;state.phase=phase;
-   tip=-.205*Math.sin(phase*Math.PI*2)*Math.sin(phase*Math.PI)**.46;
-   state.squat=.045*Math.sin(phase*Math.PI)-.058*smooth((phase-.79)/.21);
-   if(phase>=1){
-    if(hop.finish)current=path.shift();
-    hop=null;settle=.07+random()*.04;
-    if(!path.length){wait=.79+random()*2.20;observing=wait;}
-    else if(random()<.042){wait=.55+random()*.76;observing=wait;}
-   }
-  }else{
-   state.y=.068;state.speed=0;
-   state.activity=Math.max(0,state.activity-dt*12);
-   state.squat*=Math.exp(-dt*16);tip*=Math.exp(-dt*8);
-   if(wait>0)wait-=dt;
-   if(settle>0)settle-=dt;
-   if(observing>0)observing-=dt;
-   if(wait<=0&&settle<=0)enterHop(player);
+  const target=route[b.hop+1];
+  if(!target){
+   b.squat*=.85;
+   b.head=.38*Math.sin(b.age*3.7);
+   return;
   }
-  const ang=Math.atan2(player.x-pos[0],player.z-pos[1]),delta=Math.atan2(Math.sin(ang-heading),Math.cos(ang-heading));
-  const near=distance(pos,[player.x,player.z])<4.8;
-  const targetHead=hop?0:near&&Math.abs(delta)<1.88?.36*delta:.24*Math.sin(clock*1.45);
-  focus+=(targetHead-focus)*(1-Math.exp(-dt*5));
-  state.head=focus;state.sniff=(observing>0?1:.39)*(1-state.activity);
-  state.x=pos[0];state.z=pos[1];state.yaw=heading;state.pitch=tip;state.hop=hopId;
-  return state;
+  if(!stride){
+   rest+=dt;
+   const distance=Math.hypot(p.x-b.x,p.z-b.z);
+   const waits=!ride&&(b.hop>=4||distance>2.50);
+   if(waits){
+    const turn=angleTo(b.yaw,Math.atan2(p.x-b.x,p.z-b.z))-b.yaw;
+    b.yaw+=turn*dt*3.5*ease(rest/.32);
+    const glance=clamp(turn*.6,-.67,.67)+.16*Math.sin(2.8*b.age);
+    b.head+=(glance-b.head)*dt*12;
+    b.sniff=Math.max(0,Math.sin(3.7*b.age));
+    b.squat=b.hop?-.12*(1-ease(rest/.12)):0;
+    return;
+   }
+   const [x,z]=target;
+   const duration=ride||distance<1.75 ? .245 : b.hop===0 ? .43 : .34;
+   stride={time:0,duration,squat:b.squat,
+    yaw:b.yaw,turn:angleTo(b.yaw,Math.atan2(x-b.x,z-b.z)),
+    height:b.hop%2?.23:.31};
+  }
+  const s=stride;
+  s.time+=dt;
+  const t=Math.min(1,s.time/s.duration),u=clamp((t-.18)/.82,0,1);
+  const arc=4*u*(1-u);
+  b.yaw=lerp(s.yaw,s.turn,ease(t/.58));
+  b.head*=.79;b.sniff=0;
+  b.squat=s.squat*(1-ease(t/.18))-.13*Math.sin(Math.PI*Math.min(1,t/.18))+.06*arc-.12*ease((u-.81)/.19);
+  b.phase=u;b.activity=1;
+  const [x,z]=route[b.hop];
+  b.speed=Math.hypot(target[0]-x,target[1]-z)/s.duration;
+  b.x=lerp(x,target[0],u);b.z=lerp(z,target[1],u);
+  b.y=.068+arc*s.height;
+  b.pitch=-.32*Math.sin(2*Math.PI*u);
+  if(t>=1){
+   b.hop++;b.activity=0;b.phase=0;b.speed=0;stride=null;rest=0;
+  }
  }
- return {state,update,nodes};
+ reset();
+ return {state:b,reset,update};
 }
 
 const layout={"spokes":[76,296],"halfWidth":1.05,"start":3.7,"join":9.15,"inner":8.55,"outer":10.95,"wall":11.73,"shellScale":1.318,"artTurns":{"Curling carmine shoots":-16,"Twisted calligraphy":27,"Ribbon gilding":27,"Hanging wire":27,"Lacquer hull":5,"Gunwale":5,"Stuffed textile anemones":5,"Floating seed eyes":5,"Seed pupils":5,"Woven vortex":-16,"Vortex stitches":-16,"Silver garden":-16,"Bent flower stems":16,"Folded leaves":16,"Leaf midribs":16,"Flared petals":16,"Flower heart":16,"Pollen stipples":16},"reedTurns":{"1":-17,"6":-22},"shellMeshes":["Panoramic frieze","Mirror floor","Vault","Vermilion cornice"]};
@@ -156,16 +93,16 @@ function unpack(buffer){
  return {G,bytes(i){const b=G.bufferViews[i],s=start+(b.byteOffset||0);return data.subarray(s,s+b.byteLength)}};
 }
 const EYE=1.63, FLOOR=.065, SPEED=2.85, BODY=.20;
-const player={x:0,y:0,z:1.7,yaw:0,pitch:0,vx:0,vz:0,vy:0,grounded:true};
+const spawn={x:0,y:0,z:1.7,yaw:.344,pitch:-.34,roll:0,vx:0,vz:0,vy:0,grounded:true};
+const player={...spawn};
 const pressed=new Set();
 let playing=false,jumpQueued=false,portalReached=false, motionPaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const allowed=new Set(['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','KeyE']);
+const allowed=new Set(['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight']);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 function clearInput(){pressed.clear();jumpQueued=false;player.vx=0;player.vz=0}
 function resetPosition(){
- if(ride)releaseRide();
- Object.assign(player,{x:0,y:0,z:1.7,yaw:0,pitch:0,vx:0,vz:0,vy:0,grounded:true});
- jumpQueued=false;portalReached=false;
+ ride=null;ridePull.fill(0);delete document.body.dataset.riding;
+ Object.assign(player,spawn);walker.reset();clearInput();portalReached=false;
 }
 const passes=layout.spokes.map(degrees=>{
  const a=degrees*Math.PI/180;
@@ -174,70 +111,83 @@ const passes=layout.spokes.map(degrees=>{
 function canStand(x,z){
  const r=Math.hypot(x,z);
  if(r<4.03 || (r>=layout.inner && r<=layout.outer-.18))return true;
- if(z< -3.75 && z>=-6.84 && Math.abs(x)<1.43-BODY)return true;
+ if(z< -3.75 && z>=-4.52 && Math.abs(x)<1.43-BODY)return true;
  return passes.some(([sin,cos])=>{
   const along=x*sin-z*cos,across=x*cos+z*sin;
   return along>=layout.start && along<=layout.join && Math.abs(across)<=layout.halfWidth-BODY;
  });
 }
-const grabPoint=[1.90,1.47,-3.55];
-let ride=null,rideCooldown=0;
-const ridePull=[0,0,0,0];
+let ride=null;
+// Seconds, spin energy, release progress, grip.
+const ridePull=new Float32Array(4);
 const lerp=(a,b,t)=>a+(b-a)*t;
-const ease=t=>{let u=Math.max(0,Math.min(1,t));return u*u*(3-2*u)};
+const ease=t=>{const u=clamp(t,0,1);return u*u*(3-2*u)};
 const angleTo=(a,b)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a));
-function canGrab(){
- if(!playing||ride||rideCooldown>0||!player.grounded)return false;
- const dx=grabPoint[0]-player.x,dz=grabPoint[2]-player.z,dy=grabPoint[1]-(player.y+FLOOR+EYE);
- const d=Math.hypot(dx,dz),dist=Math.hypot(dx,dy,dz);
- return d>.35&&dist<2.72&&Math.hypot(player.x,player.z)<3.93&&
- (dx*Math.sin(player.yaw)-dz*Math.cos(player.yaw))*Math.cos(player.pitch)+dy*Math.sin(player.pitch)>dist*.85;
-}
 function grab(){
- if(!canGrab())return false;
  clearInput();
- const a=Math.atan2(player.x,-player.z);
- ride={t:0,x:player.x,z:player.z,a,yaw:player.yaw,pitch:player.pitch};
- player.grounded=false;return true;
+ ride={t:0,start:{...player}};
+ player.grounded=false;player.vy=0;
+ document.body.dataset.riding='true';
+ if(motionPaused)throwForward();
 }
-function releaseRide(){
- if(!ride)return;
- player.y=0;player.vy=0;player.grounded=true;ride=null;
- ridePull.fill(0);rideCooldown=.85;clearInput();
+function throwForward(){
+ if(!ride||ride.release)return;
+ const aim=Math.atan2(-player.x,player.z+7.2);
+ ride.release={...player,rabbit:{...walker.state},grip:ridePull[3],energy:ridePull[1],
+   yawOffset:angleTo(player.yaw,aim)-aim,quiet:motionPaused};
+ ride.t=0;
 }
 function swing(dt){
- const g=ride;g.t+=dt;
- const arc=Math.PI*2,ring=2.47;
- let x,z,y,yaw,pitch,weight;
- const x0=ring*Math.sin(g.a),z0=-ring*Math.cos(g.a);
- const spinYaw=angleTo(g.yaw,g.a+1.03);
- if(g.t<=.66){
-  const u=ease(g.t/.66);x=lerp(g.x,x0,u);z=lerp(g.z,z0,u);y=.61*u;
-  yaw=lerp(g.yaw,spinYaw,u);pitch=lerp(g.pitch,-.11,u);weight=u;
- }else if(g.t<4.12){
-  const q=(g.t-.66)/3.46,u=ease(q),a=g.a+arc*u,rad=ring+.26*Math.sin(Math.PI*q)**2;
-  x=rad*Math.sin(a);z=-rad*Math.cos(a);y=.61+.48*Math.sin(Math.PI*q);
-  yaw=spinYaw+arc*u;pitch=-.11-.11*Math.sin(q*Math.PI);weight=1;
- }else{
-  const u=ease((g.t-4.12)/.69);x=lerp(x0,g.x,u);z=lerp(z0,g.z,u);y=.61*(1-u);
-  yaw=spinYaw+arc+u*(angleTo(spinYaw,g.yaw)-spinYaw);pitch=lerp(-.11,g.pitch,u);weight=1-u;
+ const g=ride,p=player;
+ const t=g.t+=dt;
+ if(g.release){
+  const a=g.release,u=Math.min(1,t/(a.quiet?1.35:1.07));
+  const aim=ease(u/.65),launch=ease(u*u);
+  p.x=lerp(a.x,0,launch);p.z=lerp(a.z,-5.18,launch);
+  p.y=lerp(a.y,.60,launch)+(a.quiet?0:.46*Math.sin(u*Math.PI));
+  p.yaw=lerp(a.yaw,a.yawOffset+Math.atan2(-p.x,p.z+7.2),aim);
+  p.pitch=lerp(a.pitch,0,aim);p.roll=a.roll*(1-aim);
+  ridePull[1]=a.energy*(1-aim);
+  ridePull[2]=u;
+  ridePull[3]=a.grip*(1-ease(u/.42));
+  if(u===1){
+   ride=null;portalReached=true;delete document.body.dataset.riding;
+   window.dispatchEvent(new CustomEvent('gallery:portal',{detail:{x:p.x,y:p.y,z:p.z}}));
+  }
+  return;
  }
- player.x=x;player.z=z;player.y=y;player.yaw=yaw;player.pitch=pitch;
- ridePull[0]=x+.63*Math.sin(yaw)+.23*Math.cos(yaw)-grabPoint[0];
- ridePull[1]=FLOOR+EYE+y-.25-grabPoint[1];
- ridePull[2]=z-.63*Math.cos(yaw)+.23*Math.sin(yaw)-grabPoint[2];
- ridePull[3]=weight;
- if(g.t>=4.81)releaseRide();
+ ridePull[0]=t;
+ if(t<.77){
+  // Drop into the coil, hold for a beat, then lift.
+  const a=g.start,u=ease(t/.77),dip=Math.sin(Math.PI*u);
+  p.x=lerp(a.x,1.42,u);p.z=lerp(a.z,-1.98,u);
+  p.y=lerp(a.y,.32,u)-.54*dip;
+  p.yaw=lerp(a.yaw,angleTo(a.yaw,-.28),u);
+  p.pitch=lerp(a.pitch,-.34,u)-.21*dip;p.roll=-.31*dip;
+  ridePull[3]=ease(t/.58);
+  return;
+ }
+ // Accelerating broad sweeps around the central dais. Bank lags behind the lift.
+ const u=Math.min(1,(t-.77)/2.94),s=Math.sin(Math.PI*u);
+ const a=4*Math.PI*ease(u)-.68*s*Math.sin(4*Math.PI*u);
+ const r=2.12+.30*Math.cos(a*2);
+ p.x=r*Math.sin(a+.62);p.z=-r*Math.cos(a+.62);
+ p.y=.32+s*(1.05+.76*Math.sin(1.55*a-.43));
+ p.yaw=a-.28+.64*s*Math.sin(a*1.5);
+ p.pitch=-.34+s*(.64*Math.sin(a*1.5+.35)+.12);
+ p.roll=s*(.97*Math.sin(a-.86)-.24);
+ ridePull[1]=.35*ease(u/.18)+.65*s;ridePull[3]=1;
+ if(u===1)throwForward();
 }
-
 
 function step(dt){
  if(!playing)return;
- rideCooldown=Math.max(0,rideCooldown-dt);if(ride){swing(dt);return;}
+ if(ride){swing(dt);return;}
  const p=player,front=Number(pressed.has('KeyW'))-Number(pressed.has('KeyS'));
  const side=Number(pressed.has('KeyD'))-Number(pressed.has('KeyA'));
  const length=Math.max(1,Math.hypot(front,side)),sx=Math.sin(p.yaw),cz=Math.cos(p.yaw);
- const speed=SPEED*(pressed.has('ShiftLeft')||pressed.has('ShiftRight')?1.64:1);
+ const running=pressed.has('ShiftLeft')||pressed.has('ShiftRight');
+ const speed=running?SPEED*1.64:Math.hypot(p.x,p.z)<4.03?1.76:SPEED;
  const vx=(sx*front+cz*side)*speed/length,vz=(-cz*front+sx*side)*speed/length;
  const ease=1-Math.exp(-dt*19);
  p.vx+=(vx-p.vx)*ease;p.vz+=(vz-p.vz)*ease;
@@ -252,13 +202,11 @@ function step(dt){
  const x=p.x+p.vx*dt,z=p.z+p.vz*dt;
  if(canStand(x,p.z))p.x=x;else p.vx=0;
  if(canStand(p.x,z))p.z=z;else p.vz=0;
- const inside=p.z>=-6.84&&p.z<-6.23&&Math.abs(p.x)<1.12&&p.y>.24;
- if(inside&&!portalReached)window.dispatchEvent(new CustomEvent('gallery:portal',{detail:{x:p.x,y:p.y,z:p.z}}));
- portalReached=inside;
- notice.hidden=!(p.z< -5.6 && Math.abs(p.x)<1.25);
+ if(Math.hypot(p.x-1.65,p.z+2.90)<.98 || (p.z< -3.98&&Math.abs(p.x)<1.4))grab();
 }
 function look(dx,dy,scale){if(ride)return;player.yaw=(player.yaw+dx*scale)%(2*Math.PI);player.pitch=clamp(player.pitch-dy*scale,-1.5,1.5)}
 function begin(lock){
+ if(portalReached)return;
  playing=true;entry.hidden=true;reticle.hidden=touch;document.body.classList.add('playing');
  if(lock&&!touch&&canvas.requestPointerLock){
   try{const request=canvas.requestPointerLock();if(request?.catch)request.catch(()=>{});}
@@ -266,26 +214,34 @@ function begin(lock){
  }
 }
 function pause(){
- if(ride)releaseRide();playing=false;clearInput();entry.hidden=false;notice.hidden=true;reticle.hidden=true;
- document.body.classList.remove('playing');status.textContent=touch?'拖动画面环视，使用方向键移动。':'WASD 移动，Shift 加速，空格跳跃，Esc 暂停。';enter.textContent='继续漫游';
+ playing=false;clearInput();entry.hidden=false;notice.hidden=true;reticle.hidden=true;
+ document.body.classList.remove('playing');enter.setAttribute('aria-label','继续漫游');
 }
 function wireControls(){
  enter.onclick=()=>begin(true);
- reset.onclick=()=>{clearInput();resetPosition();if(playing&&!touch)begin(true)};
- function updateMotion(){motion.textContent=motionPaused?'播放场景动态':'暂停场景动态';motion.setAttribute('aria-pressed',String(motionPaused))}
+ reset.onclick=()=>{resetPosition();if(playing&&!touch)begin(true)};
+ function updateMotion(){
+  motion.setAttribute('aria-label',motionPaused?'恢复动态效果':'减少动态效果');
+  motion.setAttribute('aria-pressed',String(motionPaused));
+  if(motionPaused)throwForward();
+ }
  motion.onclick=()=>{motionPaused=!motionPaused;updateMotion()};updateMotion();
  document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas)begin(false);else if(playing)pause()});
  window.addEventListener('keydown',e=>{
   if(e.code==='Escape'&&playing&&!document.pointerLockElement){pause();return}
   if(!playing||!allowed.has(e.code))return;
-  e.preventDefault();if(e.code==='KeyE'){if(!e.repeat)grab();return;}if(e.code==='Space'&&!pressed.has(e.code)&&player.grounded)jumpQueued=true;pressed.add(e.code);
+  e.preventDefault();
+  if(ride){if(e.code==='Space'&&!e.repeat)throwForward();return}
+  if(e.code==='Space'&&!e.repeat&&player.grounded)jumpQueued=true;
+  pressed.add(e.code);
  });
  window.addEventListener('keyup',e=>pressed.delete(e.code));
  window.addEventListener('blur',clearInput);document.addEventListener('visibilitychange',clearInput);
  document.addEventListener('mousemove',e=>{if(playing&&document.pointerLockElement===canvas)look(e.movementX,e.movementY,.0023)});
  let drag=null;
  canvas.addEventListener('pointerdown',e=>{
-  if(!playing||ride)return;if(e.button===0&&grab())return;
+  if(!playing)return;
+  if(ride){throwForward();return;}
   if(document.pointerLockElement===canvas)return;
   drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
  });
@@ -310,8 +266,7 @@ async function rabbitAssets(){
  const data=new Response(new Blob([files[0]]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  return Promise.all([data,createImageBitmap(files[1])]);
 }
-const walker=createRabbitWalker(layout,canStand);
-const grabHint=document.querySelector('#grab-hint');
+const walker=createRabbitWalker();
 const wallBitmap=async ()=>{
  const inline=document.querySelector('#wall-coat');
  const data=inline?Uint8Array.from(atob(inline.textContent),c=>c.charCodeAt(0)):await Promise.all(["wall-paint-0.bin", "wall-paint-1.bin", "wall-paint-2.bin"].map(n=>fetchBytes('./'+n))).then(parts=>new Blob(parts).arrayBuffer());
@@ -324,7 +279,7 @@ async function main(){
 const vertex=`#version 300 es
 precision highp float;layout(location=0)in vec3 pos;layout(location=1)in vec3 norm;layout(location=2)in vec2 uv;out vec3 p,n,sp;out vec2 tex;uniform vec3 eye,fwd,right,up;uniform vec2 lens;uniform float flip,clock;uniform int sway;uniform bool depthPass;
 uniform vec4 rabbitPos,rabbitPose,rabbitGait;
-uniform bool isRabbit;uniform vec4 grabPull;out float catchLight;
+uniform bool isRabbit;uniform vec4 grabPull;out float catchLight;out vec3 furPos;
 vec3 rotateY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);}
 vec3 rotateX(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c);}
 vec3 lightCoord(vec3 w){return vec3(dot(w,normalize(vec3(.84,0,.54)))/15.,dot(w-vec3(0,2,0),normalize(vec3(.419,.629,-.652)))/15.,dot(w,normalize(vec3(.34,-.78,-.53)))/22.);}
@@ -351,6 +306,10 @@ if(sway>0&&!depthPass){
  if(sway==4){float w=smoothstep(0.,.90,7.68-pos.y);moved.x+=.20*f*w;moved.z+=.17*cos(t*1.12+a*3.)*w;}
  if(sway==6){moved.y+=.20*f*max(0.,pos.y)*.28;moved.xz+=.115*vec2(f,sin(a*2.-t)) * smoothstep(.10,2.8,pos.y);}
  if(sway==7||sway==16){moved.y+=.19*sin(t*1.17+a*5.+pos.y*.9)*smoothstep(.20,4.2,pos.y);moved.x+=.20*f*smoothstep(.1,3.1,pos.y);}
+ if(sway==2||sway==7||sway==16){
+  float reach=smoothstep(.1,2.6,pos.y)*grabPull.w;
+  moved.xz-=pos.xz*reach*(.11+.065*sin(t*3.+pos.y*1.8));
+ }
  if(sway==8){moved.y+=.16*sin(t*1.8+a*8.)*smoothstep(.12,1.85,pos.y);moved.xz+=.12*vec2(f,cos(t*1.9+a*3.))*smoothstep(.24,1.8,pos.y);}
  if(sway==9){moved.y+=.18*sin(t*1.5+a*8.0);moved.xz+=.12*vec2(f,cos(t*1.6+a*3.));}
  if(sway==10){moved.y+=.19*f;moved.x+=.12*cos(t*.91+a*5.);}
@@ -384,15 +343,32 @@ if(sway>0&&!depthPass){
  }
 }
 catchLight=0.;
-if(sway==16 && gl_VertexID<495){
- float u=float(gl_VertexID/15)/32.;
- float stretch=pow(u,1.72),bow=sin(3.14159265*u);
- moved+=vec3(-.34,.12,.46)*stretch;
- moved+=grabPull.xyz*stretch*grabPull.w;
- moved+=vec3(-grabPull.z*.13,1.00,grabPull.x*.13)*bow*grabPull.w;
- catchLight=smoothstep(.36,.98,u);
-}
 n=norm;
+if(sway==16 && gl_VertexID<495){
+ // First shoot, 33 rings with a duplicate vertex at each UV seam.
+ float u=uv.y;
+ moved+=vec3(-.34,.12,.46)*pow(u,1.72);
+ if(grabPull.w>0.){
+  float wrap=clamp((u-.34)/.66,0.,1.);
+  float a=-.26-(1.65+4.9*grabPull.w)*wrap+.31*sin(grabPull.x*4.3+wrap*3.);
+  a+=grabPull.y*.52*sin(grabPull.x*6.3);
+  float depth=.78-.26*wrap;
+  float r=1.21-.46*wrap+.12*cos(a*2.+grabPull.x*5.);
+  r+=.16*grabPull.y*cos(a+grabPull.x*6.3);
+  vec3 radial=right*cos(a)+up*sin(a);
+  vec3 coil=eye+depth*(fwd+r*(right*cos(a)/lens.x+up*sin(a)/lens.y));
+  float arm=min(1.,u/.34);
+  vec3 center=mix(vec3(2.54,.07,-4.24),coil,arm);
+  center+=sin(arm*3.14159265)*(1.48*right+.55*up+1.33*fwd);
+  float phi=uv.x*6.2831853;
+  vec3 crossSection=radial*cos(phi)+fwd*sin(phi);
+  float width=mix(.21,min(.102,.16/lens.x),arm)*(1.-.57*wrap*wrap)*(1.-smoothstep(.91,1.,u));
+  float grip=grabPull.w*smoothstep(0.,.15,u);
+  moved=mix(moved,center+width*crossSection,grip);
+  n=mix(n,crossSection,grip);
+ }
+ catchLight=smoothstep(.08,.38,u);
+}
 if(isRabbit){
  float phase=rabbitGait.x,body=rabbitGait.y,idle=1.-body,sniff=rabbitGait.z;
  float age=rabbitGait.w,head=rabbitPose.z;
@@ -401,30 +377,38 @@ if(isRabbit){
  float airborne=sin(phase*3.14159265)*body;
  float tuck=sin(smoothstep(.12,.79,phase)*3.14159265);
  float reach=smoothstep(.27,.74,phase)*(1.-smoothstep(.8,1.,phase));
- float push=sin(smoothstep(.00,.48,phase)*3.14159265);
+ float lead=.049*sign(pos.x);
+ float push=sin(smoothstep(.00,.48,phase+lead)*3.14159265)*airborne;
  moved.z+=front*(.121*reach-.050*tuck)*body;
- moved.y+=front*(.086*tuck-.023*reach)*body;
+ moved.y+=front*(.082*tuck-.018*reach+lead*.41*airborne)*body;
  moved.z+=rear*(-.119*push+.111*tuck)*body;
- moved.y+=rear*(.065*tuck+.013*push)*body;
+ moved.y+=rear*(.076*tuck+.014*push-lead*.29*airborne)*body;
  float headMask=smoothstep(.26,.52,pos.y)*smoothstep(-.15,.12,pos.z);
  float ear=smoothstep(.48,.78,pos.y);
  float side=pos.x>0.?1.:-1.;
- moved.z+=ear*(.071*airborne*sin(phase*4.4+side*.37)+.035*sin(age*2.7+side*.83));
- moved.x+=ear*(side*.029*airborne+.030*sin(age*2.4+side*.5));
- moved.y+=headMask*idle*sniff*.015*sin(age*14.4);
+ // Each ear trails the takeoff, overshoots on landing, then flicks independently.
+ float flick=pow(max(0.,sin(age*3.6+side*1.2)),12.);
+ float flap=sin(phase*6.283-side*.48)*airborne;
+ moved.z+=ear*(-(.071+.017*rabbitPose.x)*airborne-.085*flap+.058*flick-.32*rabbitPose.w);
+ moved.x+=ear*(side*(.05*airborne+.048*flick)+.027*sin(age*2.4+side));
+ moved.y+=ear*(.036*flap-.024*flick);
+ moved.y+=headMask*idle*sniff*.021*sin(age*14.4);
+ moved.x-=headMask*idle*(pos.y-.38)*.17*sin(2.8*age);
  vec3 pivot=vec3(0.,.43,.079);
  moved=mix(moved,pivot+rotateY(moved-pivot,head),headMask);
  moved.y*=1.+rabbitPose.w+.013*idle*sin(age*3.0);
- moved.z*=1.+.040*airborne-.23*rabbitPose.w;
+ moved.z*=1.+.102*airborne-.23*rabbitPose.w;
  vec3 bodyPivot=vec3(0.,.23,0.);
  moved=bodyPivot+rotateX(moved-bodyPivot,rabbitPose.y);
  n=rotateY(rotateX(norm,rabbitPose.y),rabbitPos.w+head*headMask);
+ moved*=1.-smoothstep(.32,.71,grabPull.z);
  moved=rotateY(moved,rabbitPos.w)+rabbitPos.xyz;
 }
+furPos=pos;
 p=moved;tex=uv;sp=lightCoord(moved);if(depthPass){gl_Position=vec4(sp,1);return;}vec3 d=moved*vec3(1,flip,1)-eye;float z=dot(d,fwd);gl_Position=vec4(dot(d,right)*lens.x,dot(d,up)*lens.y,1.00126*z-.10006,z);}`;
 const frag=`#version 300 es
 precision highp float;in vec3 p,n,sp;in vec2 tex;out vec4 outC;uniform vec3 rgb,eye;uniform sampler2D img,shadowMap,mirror;uniform bool hasMap,depthPass;uniform int kind;uniform float rough,glow,flip,clock;uniform vec2 screen;
-uniform vec3 rabbitContact;in float catchLight;
+uniform vec3 rabbitContact;uniform vec4 grabPull;in float catchLight;in vec3 furPos;
 void main(){if(depthPass){outC=vec4(1);return;}vec3 base=hasMap?texture(img,tex).rgb:rgb;
 vec3 normal=normalize(n+.00001);vec3 v=normalize(eye*vec3(1,flip,1)-p);if(dot(normal,v)<0.)normal=-normal;
 vec3 l=normalize(vec3(-.34,.78,.53));vec3 q=sp*.5+.5;float sh=0.;
@@ -454,6 +438,13 @@ if(kind==12){
  float f=fract(sin(dot(cell,vec2(23.7,147.9)))*43758.55);
  float star=1.-smoothstep(.052,.135,length(fract(xy*43.+12.)-vec2(.46)));
  c+=star*step(.974,f)*(.62+.27*sin(clock*1.38+f*500.))*vec3(.74,.77,1.);
+ // The same dots spiral away in the portal as the rabbit disappears.
+ float rings=log(max(r,.01))*3.4+clock*.74+2.15*grabPull.z;
+ vec2 dots=vec2(a*2.864789+.39*rings,fract(rings)-.5);
+ dots.x=(fract(dots.x)-.5)*1.2;
+ float seed=1.-smoothstep(.135,.165,length(dots));
+ vec3 ink=mix(vec3(.94,.14,.25),vec3(1.,.75,.46),.5+.5*cos(floor(rings)*3.14159));
+ c=mix(c,ink,seed*smoothstep(.07,.35,r)*(1.-smoothstep(.78,.89,r))*(.22+.66*grabPull.z));
 }
 if(kind==13){
  float a=atan(p.x,-p.z);
@@ -483,7 +474,8 @@ if(kind==11){
   float side=pow(max(0.,1.-abs(u.x)),.77);
   float mask=(1.-smoothstep(side-.050,side+.045,eyeY))*(1.-smoothstep(.99,1.05,abs(u.x)));
   vec3 tint=mix(vec3(.82,.56,.39),vec3(.97,.77,.57),smoothstep(.10,.33,side-eyeY));
-  float iris=length(vec2(u.x+.13*sin(clock*.7+k),u.y/max(.21,1.-blink)*1.15));
+  float follow=mix(.13*sin(clock*.7+k),clamp(dot(eye.xz,vec2(cos(tau*k/32.),sin(tau*k/32.)))*.18,-.54,.54),grabPull.w);
+  float iris=length(vec2(u.x+follow,u.y/max(.21,1.-blink)*1.15));
   tint=mix(tint,vec3(.27,.12,.24),1.-smoothstep(.236,.266,iris));
   tint=mix(tint,vec3(.11,.07,.17),1.-smoothstep(.103,.123,iris));
   c=mix(c,tint,mask);
@@ -496,13 +488,51 @@ if(kind==4)c=base*(.78+.2*max(normal.y,0.))+.06*vec3(.9,.66,.53);
 if(kind==1||kind==2){vec2 uv=gl_FragCoord.xy/screen;vec3 ref=texture(mirror,uv).rgb;float grain=fract(sin(dot(floor(p.xz*170.),vec2(12.98,78.23)))*4375.);float seam=1.-smoothstep(.0,.012,min(fract((p.z+.4)/2.2),1.-fract((p.z+.4)/2.2)));
 c*=.74+.12*sh+.055*grain-.11*seam;float weight=(kind==1?.30:.13)*(.67+.33*pow(1.-max(dot(v,normal),0.),1.5));c=mix(c,ref,weight);}
 if(kind==15){
- c=base*(.53+.52*diffuse+.12*side)+vec3(.04,.06,.12)*rim+vec3(.78,.75,.94)*spec*.21;
+ // Remap the original UV bands, preserving the spots as the rabbit moves.
+ float value=max(base.r,base.b);
+ float red=smoothstep(.18,.81,(base.r-.82*base.g)/max(.16,base.b));
+ float spot=smoothstep(.38,.78,base.g/max(.16,value));
+ vec3 cream=vec3(1.,.88,.71),wine=vec3(.78,.12,.18),plum=vec3(.17,.065,.16);
+ vec3 coat=mix(mix(cream,wine,red),vec3(1.,.79,.40),spot);
+ coat=mix(plum,coat,smoothstep(.25,.83,value));
+ // Fan out three dots along each lobe, in the local frame before ear flex.
+ bool tall=furPos.y+furPos.z>.635;
+ float along=tall?furPos.y-.55:.090-furPos.z;
+ float across=tall?abs(furPos.x)-.040-.46*along:furPos.y-.545-.49*along;
+ vec2 uvDot=vec2(across*1.42,along)*16.;
+ float circle=length(vec2(uvDot.x,fract(uvDot.y)-.50));
+ float size=.31+.055*sin(clock*3.2-uvDot.y);
+ float fringe=(1.-smoothstep(size-.042,size+.042,circle))*smoothstep(.574,.613,furPos.y)*smoothstep(.063,.09,along);
+ coat=mix(coat,wine,fringe*(1.-red));
+ // The left and right eyes live on separate islands of rabbit-coat.jpg.
+ vec2 eyeUV=(tex-(tex.y>.88?vec2(.425,.939):vec2(.338,.81)))*73.;
+ coat=mix(coat,plum,1.-smoothstep(.82,1.17,length(eyeUV)));
+ coat=mix(coat,cream,1.-smoothstep(.15,.33,length(eyeUV+vec2(.30,.29))));
+ c=coat*(.69+.32*diffuse+.09*side)+vec3(1.,.77,.53)*spec*.11;
+ c=mix(c,plum,.56*rim);
 }
 if(kind==1||kind==8||kind==10){
- vec2 q0=(p.xz-rabbitContact.xy)*vec2(2.35,2.05);
- c*=1.-rabbitContact.z*.46*exp(-dot(q0,q0)*2.3);
+ vec2 d=p.xz-rabbitContact.xy;
+ // A small constellation pools under the rabbit and spreads across the mirror.
+ float stepWave=(1.-smoothstep(.1,1.1,length(d)))*rabbitContact.z;
+ float swell=grabPull.w*(.62+.38*sin(length(p.xz)*3.6-clock*5.));
+ vec2 grid=p.xz*3.6;
+ grid.x+=.5*mod(floor(grid.y),2.);
+ float radius=.29*stepWave+.33*swell;
+ float dotMask=1.-smoothstep(radius,radius+.027,length(fract(grid)-.5));
+ vec3 ink=mix(vec3(.96,.18,.21),vec3(1.,.81,.48),mod(floor(grid.x)+floor(grid.y),2.));
+ c=mix(c,ink,dotMask*min(1.,radius*6.)*.84);
+ c*=1.-rabbitContact.z*.48*exp(-dot(d,d)*10.);
 }
-c+=catchLight*vec3(.23,.115,.067)*(.72+.25*sin(clock*2.6));
+if(catchLight>0.){
+ // More dots appear as the shoot stretches. Anchor them to its skin.
+ vec2 uvSpot=tex*vec2(5.,27.);
+ uvSpot.x+=.5*mod(floor(uvSpot.y),2.);
+ float spot=1.-smoothstep(.28,.32,length(fract(uvSpot)-.5));
+ vec3 ink=mix(vec3(.93,.39,.45),vec3(.36,.048,.16),spot);
+ c=mix(c,ink*(.63+.39*diffuse+.10*side),catchLight*grabPull.w);
+ c+=catchLight*vec3(.15,.075,.054)*(.72+.25*sin(clock*2.6));
+}
 outC=vec4(c,1);}`;
 function shader(t,txt){let s=gl.createShader(t);gl.shaderSource(s,txt);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 const pg=gl.createProgram();gl.attachShader(pg,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(pg,shader(gl.FRAGMENT_SHADER,frag));gl.linkProgram(pg);if(!gl.getProgramParameter(pg,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pg));gl.useProgram(pg);
@@ -622,12 +652,14 @@ function resize(){
 }
 function render(clock){
  resize();
- gl.uniform4fv(U.grabPull,ridePull);grabHint.hidden=!(canGrab()||ride);
- grabHint.textContent=ride?'触角回旋':touch?'点击抓住触角':'E 或点击 · 抓住触角';
- const b=walker.state;setv('rabbitContact',[b.x,b.z,Math.max(.40,1-(b.y-.068)*2.4)]);
+ gl.uniform4fv(U.grabPull,ridePull);
+ const b=walker.state;setv('rabbitContact',[b.x,b.z,Math.max(0,1-(b.y-.068)*2.4)]);
  const p=player,sa=Math.sin(p.yaw),ca=Math.cos(p.yaw),sb=Math.sin(p.pitch),cb=Math.cos(p.pitch);
- setv('eye',[p.x,p.y+FLOOR+EYE,p.z]);setv('fwd',[sa*cb,sb,-ca*cb]);setv('right',[ca,0,sa]);setv('up',[-sa*sb,cb,ca*sb]);
- const vertical=1/Math.tan(w<h?.61:.49);
+ const cr=Math.cos(p.roll),sr=Math.sin(p.roll);
+ setv('eye',[p.x,p.y+FLOOR+EYE,p.z]);setv('fwd',[sa*cb,sb,-ca*cb]);
+ setv('right',[ca*cr-sa*sb*sr,cb*sr,sa*cr+ca*sb*sr]);
+ setv('up',[-sa*sb*cr-ca*sr,cb*cr,ca*sb*cr-sa*sr]);
+ const vertical=1/Math.tan((w<h?.65:.52)+.18*ridePull[1]);
  gl.uniform2f(U.lens,vertical*h/w,vertical);gl.uniform2f(U.screen,w,h);setf('clock',clock);
  gl.clearColor(.079,.05,.102,1);bind(1,shadow);bind(2,dummy);
  gl.bindFramebuffer(gl.FRAMEBUFFER,rf);gl.viewport(0,0,rw,rh);setf('flip',-1);
@@ -637,15 +669,17 @@ function render(clock){
 }
 wireControls();let last=performance.now(),t=0,carry=0;
 function loop(now){
+ if(window.gallerySleeping){last=now;requestAnimationFrame(loop);return;}
  const dt=Math.min(.080,(now-last)/1000);last=now;carry+=dt;
- while(carry>=1/120){step(1/120);if(!motionPaused&&playing)walker.update(1/120,player);carry-=1/120}
- if(!motionPaused)t+=dt;
+ while(carry>=1/120){step(1/120);if(playing)walker.update(1/120,player);carry-=1/120}
+ if(!motionPaused&&playing)t+=dt;
  render(t);requestAnimationFrame(loop);
 }
 render(t);document.body.dataset.ready='true';
 status.textContent=touch?'拖动画面环视，使用方向键移动。':'WASD 移动，Shift 加速，空格跳跃。鼠标环视，Esc 暂停。';
 enter.disabled=reset.disabled=motion.disabled=false;
-window.galleryGame={getState:()=>({...player,playing,portalReached,motionPaused,rabbit:{...walker.state},riding:!!ride,grabbable:canGrab()})};
+window.galleryGame={getState:()=>({...player,playing,portalReached,motionPaused,rabbit:{...walker.state},riding:!!ride,
+ stage:portalReached?'complete':ride?.release?'launch':ride?(ride.t<.77?'catch':'spin'):'chase'})};
 requestAnimationFrame(loop);
 
 }

@@ -1,23 +1,24 @@
 # 万相回旋
 
-一个可在浏览器里漫游的第一人称三维展厅。场景包含环形回廊、悬浮传送门、会眨眼的壁画、自主漫游的兔子和可抓住的触角。
+本分支包含[红画室](./red-studio/)和《万相回旋》。从红画室的鱼缸潜入展厅，跟上回头等你的波点兔。它钻过右边的触手丛，紧跟它的玩家会被卷起，甩进漩涡。下一间接入前，出口显示对勾，重玩只回到展厅起点。
 
-[打开展厅](https://sherwinjing.github.io/wanxiang-gallery/) · [Fork 这个项目](https://github.com/SherwinJing/wanxiang-gallery/fork)
+[主分支线上展厅](https://sherwinjing.github.io/wanxiang-gallery/) · [Fork 这个项目](https://github.com/SherwinJing/wanxiang-gallery/fork)
 
 ## 操作
 
 | 操作 | 按键 |
 | --- | --- |
-| 移动 | W、A、S、D |
+| 移动 | WASD、方向键或触屏方向按钮 |
 | 加速 | 按住 Shift |
 | 跳跃 | 空格 |
-| 环视 | 鼠标 |
-| 抓住触角 | 面向传送门右侧的红色触角，提示出现时按 E 或点击 |
-| 暂停 | Esc |
+| 环视 | 鼠标或拖动画面 |
+| 提前结束旋转 | 缠住后按空格或点画面 |
+| 暂停 | Esc，点播放图标继续 |
+| 减少动态 | 选择暂停图标，或在系统设置中启用减少动态效果 |
 
 ## 本地运行
 
-Fork 后克隆你自己的仓库，在仓库根目录运行下面的命令，然后用支持 WebGL 2 的浏览器打开 [本地预览](http://localhost:8000/)。页面通过 HTTP 读取模型文件。项目使用静态 HTML 和 JavaScript，运行本地预览只需要 Python 3。
+在仓库根目录运行下面的命令，用支持 WebGL 2 的浏览器打开[完整路线](http://localhost:8000/red-studio/)或[单独进入展厅](http://localhost:8000/)。离线试玩可直接打开 `red-studio/index.html`。
 
 ```sh
 python -m http.server 8000
@@ -27,14 +28,14 @@ python -m http.server 8000
 
 | 文件或函数 | 修改内容 |
 | --- | --- |
-| [index.html](index.html) | 界面、按钮和操作提示 |
+| [index.html](index.html) 和 [万相衔接.js](red-studio/源文件/万相衔接.js) | 无字控件、重玩和单向出口 |
 | [roam-rabbit.js](roam-rabbit.js) 中的 `createRabbitWalker` | 兔子的路径选择、停顿和跳跃 |
 | `canStand` 和 `step` | 玩家通行范围、移动速度和跳跃 |
-| `grab` 和 `swing` | 触角触发条件和回旋轨迹 |
+| `grab`、`swing` 和 `throwForward` | 触手缠绕、第一人称回旋和抛出 |
 | `vertex` 和 `frag` | 模型摆动、外墙眼睛、灯光和传送门效果 |
 | `models` 和 `rabbitAssets` | 场景、纹理和兔子模型的加载 |
 
-模型和纹理作为静态素材加载。文件名或分片变动时，也要同步更新对应加载函数。
+修改展厅代码或素材后，运行 `python red-studio/源文件/打包万相.py` 重建离线版。若分片名称变动，同时更新加载函数。进入漩涡时，最外层页面的 `window` 收到一次 `gallery:portal` 事件，`event.detail` 含 `x`、`y`、`z`。
 
 ## 提交修改
 
