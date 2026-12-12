@@ -13,13 +13,13 @@ export function linkGallery(stage,water,score){
   function visit(){
     if(!ready||visiting||stage.dataset.outside!=='water')return;
     visiting=true;
+    score.select('gallery',1.45);
     stage.dataset.room='wanxiang';
     frame.contentWindow.postMessage('redroom:arrive','*');
     frame.focus();
   }
   window.addEventListener('redroom:exit',e=>{if(e.detail.via==='water')visit();});
   window.addEventListener('vessels:opening',()=>{
-    score.finish();
     document.getElementById('score-toggle').style.display='none';
   },{once:true});
   document.getElementById('score-toggle').addEventListener('click',()=>{
@@ -30,9 +30,12 @@ export function linkGallery(stage,water,score){
     const msg=e.data;
     if(msg?.type==='wanxiang:ready'&&!ready){
       ready=true;
+      score.prepare('gallery');
       if(msg.preview?.startsWith('data:image/jpeg;base64,'))water.preview(msg.preview);
       window.dispatchEvent(new Event('gallery:ready'));
       visit();
+    }else if(msg?.type==='wanxiang:pause'&&visiting&&score.room==='gallery'){
+      score.pause(msg.paused);
     }else if(msg?.type==='wanxiang:portal'&&visiting){
       window.dispatchEvent(new CustomEvent('gallery:portal',{detail:{...msg.detail,quiet:msg.quiet,muted:score.muted}}));
     }else if(msg?.type==='wanxiang:error'){

@@ -67,62 +67,12 @@ function arrange(context) {
 }
 
 export function createChaseScore({onState} = {}) {
-  let context, master, cueBuffer, lastCue = -Infinity, pauseTimer;
-  let muted = false, focused = document.hasFocus(), dead = false, requested = null;
-  const playing = () => !!context && context.state === 'running' && !muted && focused && !document.hidden && !dead;
-  let lastState = '';
-  function report() {
-    const state = {muted, playing: playing()};
-    const signature = JSON.stringify(state);
-    if (lastState !== signature) { lastState = signature; onState?.(state); }
-  }
-  function sync(retry = false) {
-    clearTimeout(pauseTimer);
-    if (!context || dead) { report(); return; }
-    const want = !muted && focused && !document.hidden;
-    if (want) {
-      if (requested !== true || (retry && context.state !== 'running')) {
-        requested = true;
-        context.resume().then(report, report);
-      }
-      master.gain.setTargetAtTime(.82, context.currentTime, .028);
-    } else {
-      requested = false;
-      master.gain.setTargetAtTime(0, context.currentTime, .009);
-      pauseTimer = setTimeout(() => {
-        if (!dead && !requested && context.state !== 'closed') context.suspend().then(report, report);
-      }, 45);
-    }
-    report();
-  }
-  function unlock() {
-    if (dead || document.hidden) return;
-    if (!context) {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      if (!Audio) return;
-      try { context = new Audio(); } catch { return; }
-      master = context.createGain(); master.gain.value = 0; master.connect(context.destination);
-      context.addEventListener('statechange', report);
-      const source = context.createBufferSource(), gain = context.createGain();
-      source.buffer = arrange(context); source.loop = true;
-      gain.gain.value = 0; source.connect(gain); gain.connect(master);
-      gain.gain.setTargetAtTime(1, context.currentTime, .13);
-      source.start();
-    }
-    sync(true);
-  }
-  function gesture(event) { if (event.isTrusted && !event.repeat && !playing()) unlock(); }
-  function blur() { focused = false; sync(); }
-  function focus() { focused = true; sync(true); }
-  function visibility() { sync(true); }
-  function toggle() {
-    muted = !muted;
-    if (!muted && !context) unlock();
-    else sync(true);
-    return muted;
-  }
+  const score = window.roomMusic;
+  let cueBuffer, lastCue = -Infinity;
+  score.startStudio(arrange,onState);
   function cue() {
-    if (!playing() || context.currentTime - lastCue < .35) return;
+    const {context,master} = score;
+    if (!score.playing || context.currentTime - lastCue < .35) return;
     if (!cueBuffer) {
       cueBuffer = context.createBuffer(2, Math.ceil(rate * .55), rate);
       writeNote(cueBuffer, .009, 81, .15, 'bell', .126, -.25);
@@ -134,7 +84,8 @@ export function createChaseScore({onState} = {}) {
     lastCue = context.currentTime; sound.start();
   }
   function note(midi,duration,delay=0,instrument='bell') {
-    if (!playing()) return;
+    if (!score.playing) return;
+    const {context,master} = score;
     const sound=context.createBufferSource();
     sound.buffer=context.createBuffer(2,Math.ceil(rate*duration),rate);
     writeNote(sound.buffer,0,midi,duration,instrument,.16);
@@ -142,30 +93,5 @@ export function createChaseScore({onState} = {}) {
     sound.onended=()=>sound.disconnect();
     sound.start(context.currentTime+delay);
   }
-  function hide(event) {
-    if (event.persisted) { blur(); return; }
-    dead = true; clearTimeout(pauseTimer);
-    listeners.abort();
-    if (context && context.state !== 'closed') context.close().catch(() => {});
-    report();
-  }
-  function finish() {
-    if (dead) return;
-    listeners.abort();
-    clearTimeout(pauseTimer);
-    dead = true;
-    if (context && context.state !== 'closed') {
-      master.gain.setTargetAtTime(0, context.currentTime, .12);
-      setTimeout(() => context.close().catch(() => {}), 700);
-    }
-  }
-  const listeners = new AbortController(), options = {capture:true, signal:listeners.signal};
-  for (const name of ['pointerdown','click','keydown']) window.addEventListener(name, gesture, options);
-  window.addEventListener('blur', blur, options); window.addEventListener('focus', focus, options);
-  window.addEventListener('pagehide', hide, options); window.addEventListener('pageshow', () => {
-    focused = document.hasFocus(); sync(true);
-  }, options);
-  document.addEventListener('visibilitychange', visibility, options);
-  queueMicrotask(report);
-  return {unlock, cue, note, toggle, finish, get muted() { return muted; }, get playing() { return playing(); }};
+  return Object.assign(score,{cue,note});
 }

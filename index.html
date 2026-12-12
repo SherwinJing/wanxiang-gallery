@@ -18,7 +18,7 @@ button svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7
 #entry{position:absolute;left:50%;bottom:12%;transform:translateX(-50%)}
 #enter{width:62px;height:62px}
 #toolbar{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:max(14px,env(safe-area-inset-left));display:flex;gap:8px}
-#motion[aria-pressed=true] svg:first-child,#motion[aria-pressed=false] svg:last-child,body[data-complete] #toolbar{display:none}
+#music[hidden],#motion[aria-pressed=true] svg:first-child,#motion[aria-pressed=false] svg:last-child,body[data-complete] #toolbar{display:none}
 #reticle{position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none;top:50%;width:6px;height:6px;border-radius:50%;background:#ffe5c5bb;box-shadow:0 1px 6px #261828}
 body[data-riding] #reticle,#touch{display:none}
 @media(pointer:coarse){
@@ -44,6 +44,7 @@ body[data-riding] #reticle,#touch{display:none}
 <div id="toolbar">
   <button id="reset" aria-label="回到展厅起点" disabled></button>
   <button id="motion" aria-label="减少动态效果" disabled aria-pressed="false"></button>
+  <button id="music" aria-label="背景音乐" hidden aria-pressed="false"></button>
 </div>
 <div id="touch">
   <button data-key="KeyW" aria-label="前进"></button>
@@ -53,6 +54,7 @@ body[data-riding] #reticle,#touch{display:none}
   <button data-key="Space" aria-label="跳跃"></button>
 </div>
 <script defer src="./roam-rabbit.js"></script>
+<script defer src="./between-vessels/music.js"></script>
 <script defer src="./red-studio/源文件/花心出口.js" data-vessels="./between-vessels/index.html"></script>
 <script defer src="./red-studio/源文件/万相衔接.js"></script>
 </body>

@@ -38,6 +38,21 @@
   let lockStart = -Infinity;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const viaGallery = parent !== window && new URLSearchParams(location.search).get("from") === "wanxiang";
+  function updateMusic() {
+    const muted = $("sound").getAttribute("aria-pressed") === "false";
+    const paused = mode !== "playing";
+    if (viaGallery) {
+      if (mode !== "landing") parent.postMessage({type:"vessels:audio", muted, paused}, "*");
+      return;
+    }
+    const music = window.roomMusic;
+    if (!paused && !music.room) {
+      music.select("vessels");
+      music.unlock();
+    }
+    music.mute(muted);
+    music.pause(paused);
+  }
   let quietArrival = false;
   const head = { dx:0, dy:0, stride:0, walk:0, dip:0, spring:0, step:0 };
   let turnStart = 0, turnPhase = 1, turnLength = .4;
@@ -143,6 +158,7 @@
   }
 
   function setPlaying(playing) {
+    updateMusic();
     $("cover").hidden = playing;
     $("hud").hidden = !playing;
     $("pause").hidden = !playing;
@@ -757,6 +773,7 @@
   $("sound").addEventListener("click", () => {
     const enabled = sound.toggle();
     $("sound").setAttribute("aria-pressed", String(enabled));
+    updateMusic();
     $("sound").querySelector("use").setAttribute("href", enabled ? "#volume" : "#muted");
     if (mode === "playing") canvas.focus({ preventScroll: true });
   });

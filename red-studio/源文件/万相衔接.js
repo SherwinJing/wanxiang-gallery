@@ -21,6 +21,25 @@
   entryButton.innerHTML=play;
   motionButton.innerHTML=icon('M11 7v18M21 7v18')+play;
 
+  if(!embedded){
+    const button=document.getElementById('music'),score=window.roomMusic;
+    button.hidden=false;
+    score.observe(({muted})=>{
+      button.setAttribute('aria-pressed',String(!muted));
+      button.innerHTML=icon('M11 21V9L24 6V18M11 21a3 2 0 1 1-6 0a3 2 0 1 1 6 0M24 18a3 2 0 1 1-6 0a3 2 0 1 1 6 0'+(muted?'M5 5L27 27':''));
+    });
+    button.onclick=()=>score.toggle();
+    entryButton.addEventListener('click',()=>{
+      if(!score.room){score.select('gallery');score.unlock();score.prepare('vessels');}
+    });
+  }
+  const playback=new MutationObserver(()=>{
+    if(window.gallerySleeping||portalReached)return;
+    if(embedded)parent.postMessage({type:'wanxiang:pause',paused:!playing},'*');
+    else window.roomMusic.pause(!playing);
+  });
+  playback.observe(document.body,{attributes:true,attributeFilter:['class']});
+
   function enterRoom(){
     window.gallerySleeping=false;clearInput();resetPosition();begin(false);
     window.focus();

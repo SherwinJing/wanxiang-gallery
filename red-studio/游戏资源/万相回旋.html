@@ -18,7 +18,7 @@ button svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7
 #entry{position:absolute;left:50%;bottom:12%;transform:translateX(-50%)}
 #enter{width:62px;height:62px}
 #toolbar{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:max(14px,env(safe-area-inset-left));display:flex;gap:8px}
-#motion[aria-pressed=true] svg:first-child,#motion[aria-pressed=false] svg:last-child,body[data-complete] #toolbar{display:none}
+#music[hidden],#motion[aria-pressed=true] svg:first-child,#motion[aria-pressed=false] svg:last-child,body[data-complete] #toolbar{display:none}
 #reticle{position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none;top:50%;width:6px;height:6px;border-radius:50%;background:#ffe5c5bb;box-shadow:0 1px 6px #261828}
 body[data-riding] #reticle,#touch{display:none}
 @media(pointer:coarse){
@@ -44,6 +44,7 @@ body[data-riding] #reticle,#touch{display:none}
 <div id="toolbar">
   <button id="reset" aria-label="回到展厅起点" disabled></button>
   <button id="motion" aria-label="减少动态效果" disabled aria-pressed="false"></button>
+  <button id="music" aria-label="背景音乐" hidden aria-pressed="false"></button>
 </div>
 <div id="touch">
   <button data-key="KeyW" aria-label="前进"></button>
@@ -1406,6 +1407,128 @@ requestAnimationFrame(loop);
 main().catch(e=>{status.textContent=e.message;document.body.dataset.error=e.message});
 
 </script>
+<script data-root="../../between-vessels/music.js">
+// One transport in the outer page, even when the next game is in a file:// frame.
+(()=>{
+  const script=document.currentScript;
+  const base=new URL(script.dataset.root||script.src,document.baseURI);
+  let context,master,current,outgoing,room,studio,onState,stopTimer;
+  let muted=false,paused=true,focused=document.hasFocus();
+  const buffers=new Map();
+  const audible=()=>!!room&&!paused&&!muted&&focused&&!document.hidden;
+  const playing=()=>context?.state==='running'&&audible();
+  function report(){onState?.({muted,playing:playing()});}
+  function sync(){
+    clearTimeout(stopTimer);
+    if(!context){report();return;}
+    const want=audible();
+    if(want&&context.state==='suspended')context.resume().catch(report);
+    master.gain.setTargetAtTime(want ? .82 : 0,context.currentTime,want ? .035 : .012);
+    if(!want)stopTimer=setTimeout(()=>{
+      if(!audible()&&context.state==='running')context.suspend().catch(report);
+    },80);
+    report();
+  }
+  // Script payloads keep the compressed loops playable when file:// blocks fetch.
+  function prepare(name){
+    if(!context||buffers.has(name))return;
+    const file=document.createElement('script');
+    file.src=new URL(name+'.score.js',base);
+    buffers.set(name,new Promise((resolve,reject)=>{
+      file.onload=()=>{
+        const raw=atob(file.audio);
+        const bytes=new Uint8Array(raw.length);
+        for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
+        file.remove();
+        resolve(context.decodeAudioData(bytes.buffer));
+      };
+      file.onerror=()=>{file.remove();reject(new Error(name+' score unavailable'));};
+      document.head.appendChild(file);
+    }).catch(error=>{buffers.delete(name);console.warn(error);}));
+  }
+  function discard(track){
+    if(!track)return;
+    track.gain.disconnect();
+    track.source.stop();
+  }
+  async function play(name,fade){
+    if(!context||!name||current?.name===name)return;
+    if(name!=='studio')prepare(name);
+    const buffer=name==='studio'?studio(context):await buffers.get(name);
+    if(!buffer||name!==room||current?.name===name)return;
+    const source=context.createBufferSource(),gain=context.createGain();
+    source.loop=true;source.buffer=buffer;
+    source.connect(gain);gain.connect(master);
+    const now=context.currentTime;
+    const old=current;
+    // Suspended contexts freeze automation. Do not queue a crossfade for a later unmute.
+    const overlap=old&&audible()&&context.state==='running';
+    const duration=overlap?fade:.36;
+    discard(outgoing);
+    outgoing=null;
+    gain.gain.setValueAtTime(0,now);
+    // Equal power between unrelated arrangements. Retire the outgoing source once.
+    const curve=Float32Array.from({length:65},(_,i)=>Math.sin(i*Math.PI/128));
+    gain.gain.setValueCurveAtTime(curve,now,duration);
+    if(overlap){
+      outgoing=old;
+      old.gain.gain.cancelScheduledValues(now);
+      old.gain.gain.setValueCurveAtTime(curve.slice().reverse(),now,duration);
+      old.source.stop(now+duration);
+    }else discard(old);
+    source.onended=()=>{
+      if(outgoing?.source===source)outgoing=null;
+      source.disconnect();gain.disconnect();
+    };
+    source.start(now);
+    current={name,source,gain};
+  }
+  function unlock(){
+    if(!room||document.hidden)return;
+    if(!context){
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)return;
+      try{context=new Audio();}catch{return;}
+      master=context.createGain();master.gain.value=0;master.connect(context.destination);
+      context.addEventListener('statechange',report);
+      play(room,.36);
+    }
+    sync();
+  }
+  function select(name,fade=1.4){
+    room=name;paused=false;
+    if(context)play(name,fade);
+    sync();
+  }
+  function pause(value){paused=value;sync();}
+  function mute(value){
+    muted=value;
+    if(muted&&outgoing){discard(outgoing);outgoing=null;}
+    if(!value&&!context)unlock();
+    else sync();
+  }
+  function observe(callback){onState=callback;report();}
+  function focus(){focused=document.hasFocus();sync();}
+  for(const type of ['pointerdown','keydown','click']){
+    window.addEventListener(type,e=>{if(e.isTrusted&&!e.repeat&&room&&!playing())unlock();},true);
+  }
+  window.addEventListener('blur',()=>setTimeout(focus,0));
+  window.addEventListener('focus',focus);
+  document.addEventListener('visibilitychange',focus);
+  window.addEventListener('pagehide',e=>{
+    focused=false;sync();
+    if(!e.persisted&&context)context.close().catch(()=>{});
+  });
+  window.addEventListener('pageshow',focus);
+  window.roomMusic={
+    startStudio(arrange,callback){studio=arrange;onState=callback;select('studio');},
+    select,prepare,unlock,pause,mute,observe,toggle(){mute(!muted);return muted;},
+    get playing(){return playing();},get muted(){return muted;},get room(){return room;},
+    get context(){return context;},get master(){return master;}
+  };
+})();
+
+</script>
 <script data-vessels="../../between-vessels/index.html">
 // The active page owns both frames, including for file:// where their origins are opaque.
 (()=>{
@@ -1414,6 +1537,7 @@ main().catch(e=>{status.textContent=e.message;document.body.dataset.error=e.mess
   let frame,ready=false,arrival,started=false,failed=false,timer;
   function preload(){
     if(frame)return;
+    window.roomMusic.prepare('vessels');
     frame=document.createElement('iframe');
     frame.id='vessels';frame.title='瓶与瓶之间';
     frame.inert=true;frame.allowFullscreen=true;
@@ -1443,6 +1567,7 @@ main().catch(e=>{status.textContent=e.message;document.body.dataset.error=e.mess
     clearTimeout(timer);
     document.getElementById('retry-vessels')?.remove();
     window.dispatchEvent(new Event('vessels:opening'));
+    window.roomMusic.select('vessels',1.95);
     for(const other of document.body.children)if(other!==frame)other.inert=true;
     frame.inert=false;frame.style.opacity='1';
     const fade=arrival.quiet||!CSS.supports('mask-image','radial-gradient(black,transparent)');
@@ -1460,12 +1585,16 @@ main().catch(e=>{status.textContent=e.message;document.body.dataset.error=e.mess
   window.addEventListener('gallery:ready',preload,{once:true});
   window.addEventListener('gallery:portal',e=>{
     const quiet=e.detail.quiet??window.galleryGame?.getState().motionPaused;
-    arrival={type:'vessels:enter',quiet,muted:!!e.detail.muted};
+    arrival={type:'vessels:enter',quiet,muted:window.roomMusic.muted};
     if(failed){retry();return;}
     preload();timer=setTimeout(retry,12000);enter();
   },{once:true});
   window.addEventListener('message',e=>{
     if(!frame||e.source!==frame.contentWindow)return;
+    if(!frame.inert&&e.data?.type==='vessels:audio'){
+      window.roomMusic.mute(e.data.muted);
+      window.roomMusic.pause(e.data.paused);
+    }
     if(e.data==='vessels:ready'){ready=true;enter();}
     if(e.data==='vessels:visible'&&started&&frame.inert)reveal();
     if(e.data==='vessels:error'){failed=true;retry();}
@@ -1496,6 +1625,25 @@ main().catch(e=>{status.textContent=e.message;document.body.dataset.error=e.mess
   home.innerHTML=replay;
   entryButton.innerHTML=play;
   motionButton.innerHTML=icon('M11 7v18M21 7v18')+play;
+
+  if(!embedded){
+    const button=document.getElementById('music'),score=window.roomMusic;
+    button.hidden=false;
+    score.observe(({muted})=>{
+      button.setAttribute('aria-pressed',String(!muted));
+      button.innerHTML=icon('M11 21V9L24 6V18M11 21a3 2 0 1 1-6 0a3 2 0 1 1 6 0M24 18a3 2 0 1 1-6 0a3 2 0 1 1 6 0'+(muted?'M5 5L27 27':''));
+    });
+    button.onclick=()=>score.toggle();
+    entryButton.addEventListener('click',()=>{
+      if(!score.room){score.select('gallery');score.unlock();score.prepare('vessels');}
+    });
+  }
+  const playback=new MutationObserver(()=>{
+    if(window.gallerySleeping||portalReached)return;
+    if(embedded)parent.postMessage({type:'wanxiang:pause',paused:!playing},'*');
+    else window.roomMusic.pause(!playing);
+  });
+  playback.observe(document.body,{attributes:true,attributeFilter:['class']});
 
   function enterRoom(){
     window.gallerySleeping=false;clearInput();resetPosition();begin(false);

@@ -5,6 +5,7 @@
   let frame,ready=false,arrival,started=false,failed=false,timer;
   function preload(){
     if(frame)return;
+    window.roomMusic.prepare('vessels');
     frame=document.createElement('iframe');
     frame.id='vessels';frame.title='瓶与瓶之间';
     frame.inert=true;frame.allowFullscreen=true;
@@ -34,6 +35,7 @@
     clearTimeout(timer);
     document.getElementById('retry-vessels')?.remove();
     window.dispatchEvent(new Event('vessels:opening'));
+    window.roomMusic.select('vessels',1.95);
     for(const other of document.body.children)if(other!==frame)other.inert=true;
     frame.inert=false;frame.style.opacity='1';
     const fade=arrival.quiet||!CSS.supports('mask-image','radial-gradient(black,transparent)');
@@ -51,12 +53,16 @@
   window.addEventListener('gallery:ready',preload,{once:true});
   window.addEventListener('gallery:portal',e=>{
     const quiet=e.detail.quiet??window.galleryGame?.getState().motionPaused;
-    arrival={type:'vessels:enter',quiet,muted:!!e.detail.muted};
+    arrival={type:'vessels:enter',quiet,muted:window.roomMusic.muted};
     if(failed){retry();return;}
     preload();timer=setTimeout(retry,12000);enter();
   },{once:true});
   window.addEventListener('message',e=>{
     if(!frame||e.source!==frame.contentWindow)return;
+    if(!frame.inert&&e.data?.type==='vessels:audio'){
+      window.roomMusic.mute(e.data.muted);
+      window.roomMusic.pause(e.data.paused);
+    }
     if(e.data==='vessels:ready'){ready=true;enter();}
     if(e.data==='vessels:visible'&&started&&frame.inert)reveal();
     if(e.data==='vessels:error'){failed=true;retry();}
