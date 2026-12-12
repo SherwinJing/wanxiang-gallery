@@ -97,10 +97,10 @@ function createRabbitWalker(){
               [2.53,.97],[2.70,.07],[2.59,-.81],[2.33,-1.62],[1.93,-2.42],
               [1.70,-3.36],[.90,-3.68],[.24,-4.04],[-.19,-4.80]];
  const lure=route.length-4;
- const b={};
+ const b={},tracks=new Float32Array(12);
  let stride=null,rest=0;
  function reset(){
-  stride=null;rest=0;
+  stride=null;rest=0;tracks.fill(-10);
   Object.assign(b,{x:route[0][0],z:route[0][1],y:.068,yaw:-.29,pitch:0,phase:0,
    activity:0,head:0,sniff:0,squat:0,age:0,speed:0,hop:0});
  }
@@ -136,10 +136,12 @@ function createRabbitWalker(){
     return;
    }
    const [x,z]=target;
-   const duration=ride||distance<1.75 ? .245 : b.hop===0 ? .43 : .34;
+   // Two long leaps suspend the rabbit above the mirror before it looks back.
+   const leap=!motionPaused&&(b.hop===4||b.hop===11);
+   const duration=leap ? .51 : ride||distance<1.75 ? .245 : b.hop===0 ? .43 : .34;
    stride={time:0,duration,squat:b.squat,
     yaw:b.yaw,turn:angleTo(b.yaw,Math.atan2(x-b.x,z-b.z)),
-    height:b.hop%2?.23:.31};
+    height:leap ? .73 : b.hop%2 ? .23 : .31};
   }
   const s=stride;
   s.time+=dt;
@@ -156,10 +158,14 @@ function createRabbitWalker(){
   b.pitch=-.32*Math.sin(2*Math.PI*u);
   if(t>=1){
    b.hop++;b.activity=0;b.phase=0;b.speed=0;stride=null;rest=0;
+   if(!motionPaused&&!ride){
+    tracks.copyWithin(0,4);
+    tracks.set([b.x,b.z,b.age,b.yaw],8);
+   }
   }
  }
  reset();
- return {state:b,reset,update,atThicket:()=>b.hop>=lure};
+ return {state:b,tracks,reset,update,atThicket:()=>b.hop>=lure};
 }
 
 const layout={"spokes":[76,296],"halfWidth":1.05,"start":3.7,"join":9.15,"inner":8.55,"outer":10.95,"wall":11.73,"shellScale":1.318,"artTurns":{"Curling carmine shoots":-16,"Twisted calligraphy":27,"Ribbon gilding":27,"Hanging wire":27,"Lacquer hull":5,"Gunwale":5,"Stuffed textile anemones":5,"Floating seed eyes":5,"Seed pupils":5,"Woven vortex":-16,"Vortex stitches":-16,"Silver garden":-16,"Bent flower stems":16,"Folded leaves":16,"Leaf midribs":16,"Flared petals":16,"Flower heart":16,"Pollen stipples":16},"reedTurns":{"1":-17,"6":-22},"shellMeshes":["Panoramic frieze","Mirror floor","Vault","Vermilion cornice"]};
@@ -301,7 +307,8 @@ function step(dt){
  if(front>0&&!side&&!manualLook&&distance<3.5&&Math.abs(turn)<1.22&&Math.hypot(p.x,p.z)<4){
   const portrait=innerWidth<innerHeight;
   p.yaw+=(portrait?clamp(turn*11,-2.4,2.4):clamp(turn*7,-1.85,1.85))*dt;
-  p.pitch+=(-Math.atan2(1.15,distance)-p.pitch)*dt*4;
+  const tilt=motionPaused?-Math.atan2(1.15,distance):.325-Math.atan2(1.63,distance);
+  p.pitch+=(tilt-p.pitch)*dt*4;
  }
  const length=Math.max(1,Math.hypot(front,side)),sx=Math.sin(p.yaw),cz=Math.cos(p.yaw);
  const running=pressed.has('ShiftLeft')||pressed.has('ShiftRight');
@@ -348,7 +355,10 @@ function wireControls(){
  function updateMotion(){
   motion.setAttribute('aria-label',motionPaused?'恢复动态效果':'减少动态效果');
   motion.setAttribute('aria-pressed',String(motionPaused));
-  if(motionPaused)throwUp();
+  if(motionPaused){
+   walker.tracks.fill(-10);
+   throwUp();
+  }
  }
  motion.onclick=()=>{motionPaused=!motionPaused;updateMotion()};updateMotion();
  document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas)begin(false);else if(playing)pause()});
@@ -405,6 +415,7 @@ const vertex=`#version 300 es
 precision highp float;layout(location=0)in vec3 pos;layout(location=1)in vec3 norm;layout(location=2)in vec2 uv;out vec3 p,n,sp;out vec2 tex;uniform vec3 eye,fwd,right,up;uniform vec2 lens;uniform float flip,clock;uniform int sway;uniform bool depthPass;
 layout(location=3)in vec3 chip;
 uniform vec4 rabbitPos,rabbitPose,rabbitGait;
+uniform vec4 chase;uniform mediump int kind;uniform vec3 rabbitContact;
 uniform bool isRabbit;uniform vec4 grabPull;out float catchLight;out vec3 furPos;
 vec3 rotateY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);}
 vec3 rotateX(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c);}
@@ -426,12 +437,26 @@ vec3 moved=pos;
 if(sway>0&&!depthPass){
  float a=atan(pos.x,-pos.z), t=clock;
  float f=sin(t*1.24+a*5.0+float(sway));
- if(sway==1){float w=smoothstep(.05,1.6,pos.y)*(1.-smoothstep(4.,7.8,pos.y));moved.xz+=vec2(f,cos(t*1.13+a*3.))*.065*w;}
- if(sway==2){float w=smoothstep(.27,4.8,pos.y);moved.xz+=vec2(f,cos(t*.92+a*5.))*w*.20; moved.y+=.11*w*sin(t*1.48+a*2.);}
+ float awake=chase.w;
+ // The stems bow together. The ribbon folds back a beat later.
+ if(sway==1){
+  float bend=smoothstep(.05,1.6,pos.y)*(1.-smoothstep(3.5,7.8,pos.y));
+  moved.xz+=vec2(sin(t*2.9+pos.y*1.4),cos(t*2.9-pos.y))*.47*bend*awake;
+ }
+ if(sway==2){
+  float nod=.5+.5*sin(3.6*t+pos.y*.54);
+  float flex=smoothstep(.06,3.9,pos.y)*awake;
+  moved.y-=pos.y*awake*(.18*nod+.07*chase.z);
+  moved.xz+=flex*vec2(.55*sin(t*2.65),.54*nod-.15);
+ }
+ if(sway==20)moved=rotateY(pos,awake*(.46*t+.094*chase.x));
  if(sway==3){
   float r=length(pos.xz),bloom=smoothstep(.12,.69,grabPull.z);
   moved.y+=.038*f;
   moved.xz+=normalize(pos.xz)*(1.-smoothstep(.46,4.6,r))*bloom*1.04;
+  // Turn the three tiers in opposite directions without crossing their gaps.
+  float rate=pos.y<6.97?1.:pos.y<7.27?-.73:.47;
+  moved=rotateY(moved,awake*rate*(t*.36+2.2*grabPull.x+2.8*grabPull.z));
  }
  if(sway==17)moved.xz+=normalize(pos.xz)*.79*smoothstep(.18,.70,grabPull.z);
  if(sway==18){
@@ -443,21 +468,55 @@ if(sway>0&&!depthPass){
   moved.x+=.115*f*w;moved.z+=.11*cos(t*1.12+a*3.)*w;
   if(pos.y>7.65)moved.y=7.81;
  }
- if(sway==6){moved.y+=.20*f*max(0.,pos.y)*.28;moved.xz+=.115*vec2(f,sin(a*2.-t)) * smoothstep(.10,2.8,pos.y);}
- if(sway==7||sway==16){moved.y+=.13*sin(t*1.17+a*5.+pos.y*.9)*smoothstep(.20,4.2,pos.y);moved.x+=.14*f*smoothstep(.1,3.1,pos.y);}
+ if(sway==6||sway==21){
+  // Move each pumpkin with its own stalk. The two little ones follow in canon.
+  int k=sway==21?0:gl_VertexID/(kind==18?5203:kind==19?414:612);
+  vec2 axis=k==0?vec2(-4.051,4.344):k==1?vec2(-4.838,2.308):vec2(-3.251,6.380);
+  float beat=fract(.92*t-float(k)*.23);
+  float squash=smoothstep(0.,.15,beat)*(1.-smoothstep(.15,.32,beat));
+  float spring=clamp((beat-.21)/.72,0.,1.);
+  float jump=4.*spring*(1.-spring);
+  float energy=awake*(.55+.45*smoothstep(1.,5.,chase.x));
+  if(sway==21){
+   int seed=gl_VertexID/363;
+   if(seed==2||seed==3)moved.y+=.29+.50*energy*jump;
+   if(seed==4)moved.y+=.28*energy*jump;
+  }else{
+   float stretch=energy*(.065*sin(6.283185*spring)-.29*squash);
+   moved.xz=axis+(pos.xz-axis)*(1.-stretch*.10);
+   moved.y=pos.y*(1.+stretch)+energy*jump*(.45+.18*float(k));
+  }
+ }
+ if(sway==22){
+  // All four layers of the fan bend together behind the blinking relief.
+  moved.x+=awake*.48*sin(2.6*t-pos.y*1.35)*smoothstep(0.,3.,pos.y);
+ }
+ if(sway==7||sway==16){
+  float tip=smoothstep(.1,3.25,pos.y)*awake;
+  float phase=3.8*t+3.4*a-1.3*pos.y;
+  moved.xz+=tip*vec2(.52*sin(phase),.32*cos(phase));
+  moved.y+=tip*(.36*cos(phase)+.27*chase.z);
+ }
  if(sway==2||sway==7||sway==16){
   float reach=smoothstep(.1,2.6,pos.y)*grabPull.w;
   moved.xz-=pos.xz*reach*(.11+.065*sin(t*3.+pos.y*1.8));
  }
  if(sway==8){moved.y+=.16*sin(t*1.8+a*8.)*smoothstep(.12,1.85,pos.y);moved.xz+=.12*vec2(f,cos(t*1.9+a*3.))*smoothstep(.24,1.8,pos.y);}
- if(sway==9){float w=smoothstep(.03,1.5,pos.y);moved.y+=.10*w*sin(t*1.5+a*8.0);moved.xz+=.10*w*vec2(f,cos(t*1.6+a*3.));}
+ if(sway==9){
+  float w=smoothstep(.03,1.5,pos.y)*awake;
+  moved.y+=.35*w*sin(t*3.3+a*8.);
+  moved.xz+=.10*w*vec2(f,cos(t*1.6+a*3.));
+ }
  if(sway==10){moved.y+=.19*f;moved.x+=.12*cos(t*.91+a*5.);}
  if(sway==11){moved.y+=.065*sin(t*2.1+a*9.)*smoothstep(.04,.65,pos.y);moved.xz+=.11*vec2(f,cos(t*1.7+a*3.))*smoothstep(.04,.68,pos.y);}
  if(sway==12){
-  int k=0;float best=1e4;
-  for(int j=0;j<4;j++){vec2 d=(pos.xy-eyeCenters[j])*vec2(.72,1.33);float v=dot(d,d);if(v<best){best=v;k=j;}}
+  // All 363 lid vertices (247 on the iris) must blink as a single unit.
+  int k=gl_VertexID/(kind==27?363:247);
   float id=float(k),blink=closeLid(t,id*1.31+.64,2.84+id*.31);
   moved.xy=tiltedLid(pos.xy,eyeCenters[k],eyeTilts[k],blink);
+  float peep=awake*(.5+.5*sin(t*3.2+id*1.9));
+  moved.z-=peep*.60;
+  moved.xy+=awake*vec2(.27*sin(t*2.78),.20*cos(t*3.4));
  }
  if(sway==13){
   float angle=2.35619449;
@@ -467,22 +526,54 @@ if(sway>0&&!depthPass){
   float blink=closeLid(t,1.1+k*.73,3.4+k*.14);
   moved.y=y+(pos.y-y)*(1.-.92*blink)+.063*sin(t*1.33+k*.9);
  }
+ if(sway==19||sway==8||sway==13){
+  float wave=3.*t+(pos.x-pos.z)*.56;
+  moved.y+=awake*(.31+.40*sin(wave));
+  moved.xz+=awake*vec2(.26,-.26)*cos(3.*t);
+ }
  if(sway==5||sway==14||sway==15){
   vec2 d=pos.xy-vec2(0.,2.28);
   if(sway==5){
    float a0=atan(d.y,d.x);
-   float spin=t*.32,cs=cos(spin),ss=sin(spin);
+   float spin=t*1.08,cs=cos(spin),ss=sin(spin);
    d=mat2(cs,ss,-ss,cs)*d*(1.+.08*sin(2.5*t+a0*4.));
    moved.z+=.24*sin(t*1.9+a0*5.);
   }
-  float swayAngle=.046*sin(t*1.05),cp=cos(swayAngle),sp0=sin(swayAngle);
-  d=mat2(cp,sp0,-sp0,cp)*d*(1.+.047*sin(t*2.20));
+  float swayAngle=.145*sin(t*1.64),cp=cos(swayAngle),sp0=sin(swayAngle);
+  d=mat2(cp,sp0,-sp0,cp)*d*(1.+.075*sin(t*3.40));
   moved.xy=vec2(.083*sin(t*1.23),2.34+.145*sin(t*1.82))+d;
   moved.z+=.11*cos(t*1.82)+d.x*.039*sin(t*1.29);
  }
 }
 catchLight=0.;
 n=norm;
+// Paint lifts from the outside edge of the dais in three staggered strands.
+// Each dot begins flat, rounds out, then winds into the ceiling aperture.
+if(kind==26){
+ float i=float(gl_InstanceID),strand=floor(i/48.),slot=mod(i,48.);
+ float a=slot*.130899694+strand*2.14;
+ float seed=fract(i*.618034);
+ float wake=smoothstep(4.0,8.0,chase.x+1.7*sin(3.*a)-.65*strand);
+ float rush=smoothstep(1.,2.88,grabPull.x-.38*strand);
+ float exitTime=smoothstep(.0,.63,grabPull.z);
+ float lift=wake*(.55+.45*sin(3.*a+clock*2.72+strand));
+ float height=mix(lift*(1.55+1.26*strand),5.66+.21*strand,rush);
+ float angle=a+clock*.53+wake*(.8*strand+1.35*lift)+rush*3.1+exitTime*3.2;
+ float radius=mix(3.68-.22*strand,1.53+.79*strand,rush)*(1.-exitTime);
+ vec3 center=vec3(sin(angle)*radius,.085+height,-cos(angle)*radius);
+ float size=(.049+.083*seed)*smoothstep(.0,.16,wake)*(1.-exitTime);
+ // Keep the pursuit lane clear and avoid slicing spheres at the near plane.
+ size*=smoothstep(.64,1.52,distance(center,eye));
+ size*=mix(1.,smoothstep(1.,2.19,length(center.xz-rabbitContact.xy)),1.-smoothstep(.8,2.1,height));
+ vec3 ray=normalize(center-eye);
+ size*=smoothstep(.003,.057,1.-dot(ray,fwd));
+ int cell=gl_VertexID/6,corner=gl_VertexID%6;
+ float u=float(cell%12)+float(corner==1||corner==2||corner==4);
+ float v=float(cell/12)+float(corner==2||corner==4||corner==5);
+ float lat=v*.39269908,lon=u*.52359878;
+ n=vec3(sin(lat)*cos(lon),cos(lat),sin(lat)*sin(lon));
+ moved=center+n*size*vec3(1.,.045+.955*wake,1.);
+}
 if(sway==16 && gl_VertexID<495){
  // First shoot, 33 rings with a duplicate vertex at each UV seam.
  float u=uv.y;
@@ -568,10 +659,29 @@ if(isRabbit){
  }
 }
 furPos=pos;
-p=moved;tex=uv;sp=lightCoord(moved);if(depthPass){gl_Position=vec4(sp,1);return;}vec3 d=moved*vec3(1,flip,1)-eye;float z=dot(d,fwd);gl_Position=vec4(dot(d,right)*lens.x,dot(d,up)*lens.y,1.00126*z-.10006,z);}`;
+p=moved;tex=kind==26?vec2(float(gl_InstanceID),0.):uv;sp=lightCoord(moved);if(depthPass){gl_Position=vec4(sp,1);return;}vec3 d=moved*vec3(1,flip,1)-eye;float z=dot(d,fwd);gl_Position=vec4(dot(d,right)*lens.x,dot(d,up)*lens.y,1.00126*z-.10006,z);}`;
 const frag=`#version 300 es
 precision highp float;in vec3 p,n,sp;in vec2 tex;out vec4 outC;uniform vec3 rgb,eye;uniform sampler2D img,shadowMap,mirror;uniform bool hasMap,depthPass;uniform int kind;uniform float rough,glow,flip,clock;uniform vec2 screen;
-uniform vec3 rabbitContact;uniform vec4 grabPull;in float catchLight;in vec3 furPos;
+uniform vec3 rabbitContact;uniform vec4 grabPull,chase,tracks[3];in float catchLight;in vec3 furPos;
+// One painted eye appears first in the paw prints, then in the wall vortex.
+vec3 openEye(vec3 ground,vec2 q,float lid,vec2 gaze,float phase){
+ float edge=abs(q.y)-.59*lid*max(0.,1.-pow(abs(q.x),1.72));
+ if(abs(q.x)>1.03||edge>.055)return ground;
+ vec3 black=vec3(.042,.013,.091),gold=vec3(1.,.78,.15);
+ vec2 d=q-gaze;
+ float r=length(d),a=atan(d.y,d.x);
+ float rays=cos(19.*a-3.*phase+7.*r);
+ vec3 iris=mix(vec3(.025,.20,.64),vec3(.07,.90,.71),.54+.46*rays);
+ iris=mix(iris,gold,1.-smoothstep(.007,.017,abs(r-.32)));
+ iris=mix(iris,black,1.-smoothstep(.213,.228,r));
+ iris=mix(iris,vec3(1.),1.-smoothstep(.05,.063,length(d-vec2(-.087,.10))));
+ vec3 paint=mix(iris,black,smoothstep(.38,.403,r));
+ paint=mix(paint,vec3(1.,.90,.67),smoothstep(.418,.432,r));
+ paint=mix(paint,vec3(.97,.06,.34),smoothstep(-.12,-.075,edge));
+ paint=mix(paint,black,smoothstep(-.062,-.04,edge));
+ paint=mix(paint,gold,smoothstep(.003,.018,edge));
+ return mix(ground,paint,(1.-smoothstep(.032,.052,edge))*(1.-smoothstep(.99,1.03,abs(q.x))));
+}
 // Fine, uneven loops on a dark ground. The wall repeats on an even cell count.
 float net(vec2 uv){
  vec2 phase=uv*(6.2831853/215.);
@@ -592,6 +702,14 @@ void main(){
  if(depthPass){outC=vec4(1);return;}
  // The disused radial spurs and the north plank used to cover the floor mosaic.
  if((kind==10||kind==17)&&(p.z>0.||length(p.xz)<4.01))discard;
+ if(kind==26){
+  float hue=mod(floor(tex.x+.5),4.);
+  vec3 dotColour=hue<1.?vec3(1.,.07,.34):hue<2.?vec3(1.,.82,.06):hue<3.?vec3(.23,1.,.86):vec3(1.,.89,.68);
+  vec3 normal=normalize(n);
+  float key=max(dot(normal,vec3(-.36,.82,.44)),0.);
+  vec3 paint=dotColour*(.63+.47*key)+.43*pow(key,22.);
+  outC=vec4(paint,1.);return;
+ }
  vec3 base=hasMap?texture(img,tex).rgb:rgb;
 vec3 normal=normalize(n+.00001);vec3 v=normalize(eye*vec3(1,flip,1)-p);if(dot(normal,v)<0.)normal=-normal;
 vec3 l=normalize(vec3(-.34,.78,.53));vec3 q=sp*.5+.5;float sh=0.;
@@ -696,6 +814,12 @@ if(kind==12){
  float seed=1.-smoothstep(.135,.165,length(dots));
  vec3 ink=mix(vec3(.94,.14,.25),vec3(1.,.75,.46),.5+.5*cos(floor(rings)*3.14159));
  c=mix(c,ink,seed*smoothstep(.07,.35,r)*(1.-smoothstep(.78,.89,r))*.22);
+ float awake=chase.w*smoothstep(13.,17.,chase.x);
+ if(awake>0.){
+  float blink=1.-smoothstep(1.64,2.09,grabPull.x);
+  vec2 gaze=vec2(.28*sin(clock*2.)*(1.-grabPull.w),-.09*cos(clock*1.48));
+  c=mix(c,openEye(c,xy*1.16,blink*awake,gaze,clock),awake*blink);
+ }
 }
 if(kind==13){
  float a=atan(p.x,-p.z);
@@ -714,10 +838,10 @@ if(kind==11){
  for(int n=-1;n<=1;n++){
   float col=col0+float(n);
   float k=mod(col+32.,32.);
-  vec2 center=vec2((col+.35)/32.,.48+.24*sin(tau*k/8.));
+  vec2 center=vec2((col+.35)/32.,.48+.24*sin(tau*k/8.+clock*1.2));
   vec2 d=(tex-center)*vec2(4096.,800.);
-  float angle=.60*sin(k*1.3),co=cos(angle),si=sin(angle);
-  vec2 u=vec2(co*d.x+si*d.y,-si*d.x+co*d.y)/(45.+20.*cos(k*.9));
+  float angle=.74*sin(k*1.3+clock*1.6),co=cos(angle),si=sin(angle);
+  vec2 u=vec2(co*d.x+si*d.y,-si*d.x+co*d.y)/(64.+25.*cos(k*.9+clock*2.9));
   float blinkTime=mod(clock+.31+k*.81,3.11+.17*mod(k,7.));
   float blink=smoothstep(.0,.10,blinkTime)*(1.-smoothstep(.18,.34,blinkTime));
   float lid=max(.038,.475*(1.-blink));
@@ -762,18 +886,72 @@ if(kind==15){
  float shine=smoothstep(.96,1.19,grabPull.x)*(1.-smoothstep(1.25,1.70,grabPull.x));
  c=coat*(.82+.24*diffuse+.12*side)+vec3(.64,.94,1.)*(.16*spec+.24*rim+.27*shine);
 }
+// Project onto one plane so the iris stays intact across raised brass inlays.
+vec2 floorXY=p.xz+(eye.xz-p.xz)*((.035-p.y)/max(.1,eye.y-p.y));
+// The edge of the stage dissolves inwards. The same live room is visible
+// below the path, rippled by the rabbit's footsteps.
+if((kind==1||kind==8||kind==10||kind==25)&&flip>0.&&chase.w>0.){
+ float r=length(floorXY);
+ float wet=smoothstep(4.,9.,chase.x+.66*r)*(1.-smoothstep(4.1,5.65,r));
+ float waves=sin(10.*r-clock*5.)*.0038;
+ vec2 uv=gl_FragCoord.xy/screen+waves*vec2(cos(r),sin(r));
+ vec3 below=texture(mirror,clamp(uv,vec2(.002),vec2(.998))).rgb;
+ float moat=smoothstep(1.91,2.28,r);
+ vec3 glass=vec3(.025,.018,.092)+below*vec3(.62,.57,.81);
+ c=mix(c,glass,wet*(.36+.62*moat));
+}
 if(kind==1||kind==8||kind==10){
- vec2 d=p.xz-rabbitContact.xy;
+ vec2 d=floorXY-rabbitContact.xy;
  // A small constellation pools under the rabbit and spreads across the mirror.
  float stepWave=(1.-smoothstep(.1,1.1,length(d)))*rabbitContact.z;
  float swell=grabPull.w*(.62+.38*sin(length(p.xz)*3.6-clock*5.));
- vec2 grid=p.xz*3.6;
+ vec2 grid=floorXY*3.6;
  grid.x+=.5*mod(floor(grid.y),2.);
  float radius=.29*stepWave+.33*swell;
  float dotMask=1.-smoothstep(radius,radius+.027,length(fract(grid)-.5));
  vec3 ink=mix(vec3(.95,.11,.46),vec3(.49,.99,.85),mod(floor(grid.x)+floor(grid.y),2.));
  c=mix(c,ink,dotMask*min(1.,radius*6.)*.84);
  c*=1.-rabbitContact.z*.48*exp(-dot(d,d)*10.);
+}
+// The last three landings stay in world space when the rabbit moves on.
+if((kind==1||kind==8||kind==10||kind==25)&&chase.w>0.){
+ for(int j=0;j<3;j++){
+  vec4 printAt=tracks[j];
+  float t=chase.y-printAt.z;
+  if(t<0.||t>1.38)continue;
+  vec2 d=floorXY-printAt.xy;
+  float distance=length(d);
+  float wave=distance-t*3.65;
+  float fade=1.-smoothstep(.51,1.20,t);
+  vec3 ink=mix(vec3(.99,.055,.42),vec3(.24,1.,.82),step(0.,wave));
+  float ring=1.-smoothstep(.016,.044,abs(wave));
+  float angle=atan(d.y,d.x);
+  vec2 beads=vec2((fract(angle*4.456338+.5)-.5)*max(.12,distance)*.224,wave+.155);
+  ring=max(ring,1.-smoothstep(.053,.072,length(beads)));
+  c=mix(c,ink,ring*fade*.74);
+  if(distance>1.16)continue;
+  float watch=1.-smoothstep(6.,9.,chase.x)*(1.-smoothstep(15.,18.,chase.x));
+  float open=smoothstep(.018,.23,t)*(1.-smoothstep(.63,1.16,t))*watch;
+  float ca=cos(printAt.w),sa=sin(printAt.w);
+  mat2 facing=mat2(ca,sa,-sa,ca);
+  vec2 q=facing*d/(.62+.115*sin(t*3.8));
+  vec2 look=facing*(eye.xz-printAt.xy);
+  vec2 gaze=vec2(.29,.12)*look/max(.45,length(look));
+  vec3 painted=openEye(c,q,open,gaze,t*3.);
+  c=mix(c,painted,smoothstep(.0,.12,open));
+ }
+}
+// The split sends a single band of blue ink through the room. The old
+// pigment remains visible until the expanding front reaches each surface.
+if(grabPull.x>1.02&&chase.w>0.&&kind!=15&&kind!=16&&kind!=7&&kind!=12){
+ float front=(grabPull.x-1.02)*8.-distance(p,vec3(.30,1.61,-4.13));
+ float spread=smoothstep(-.55,1.12,front)*(1.-smoothstep(.23,.75,grabPull.z));
+ float light=dot(c,vec3(.27,.57,.16));
+ vec3 night=mix(vec3(.012,.008,.089),vec3(.039,.13,.86),smoothstep(.09,.46,light));
+ vec3 glowInk=mix(vec3(1.,.075,.56),vec3(.19,1.,.85),smoothstep(-.08,.18,c.g-c.r));
+ night=mix(night,glowInk,smoothstep(.39,.78,light));
+ c=mix(c,night,.90*spread);
+ c+=vec3(.06,.53,.74)*(1.-smoothstep(0.,.42,abs(front)));
 }
 if(catchLight>0.){
  // More dots appear as the shoot stretches. Anchor them to its skin.
@@ -787,12 +965,12 @@ if(catchLight>0.){
 outC=vec4(c,1);}`;
 function shader(t,txt){let s=gl.createShader(t);gl.shaderSource(s,txt);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 const pg=gl.createProgram();gl.attachShader(pg,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(pg,shader(gl.FRAGMENT_SHADER,frag));gl.linkProgram(pg);if(!gl.getProgramParameter(pg,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pg));gl.useProgram(pg);
-let U=Object.fromEntries('eye fwd right up lens flip depthPass rgb img shadowMap mirror hasMap rough glow screen kind clock sway rabbitPos rabbitPose rabbitGait isRabbit rabbitContact grabPull'.split(' ').map(k=>[k,gl.getUniformLocation(pg,k)]));const seti=(k,v)=>gl.uniform1i(U[k],v),setf=(k,v)=>gl.uniform1f(U[k],v),setv=(k,v)=>gl.uniform3fv(U[k],v);
+let U=Object.fromEntries('eye fwd right up lens flip depthPass rgb img shadowMap mirror hasMap rough glow screen kind clock sway rabbitPos rabbitPose rabbitGait isRabbit rabbitContact grabPull chase tracks'.split(' ').map(k=>[k,gl.getUniformLocation(pg,k)]));const seti=(k,v)=>gl.uniform1i(U[k],v),setf=(k,v)=>gl.uniform1f(U[k],v),setv=(k,v)=>gl.uniform3fv(U[k],v);
 
 const omitted=new Set(['Ground fronds','Scalloped sanctuary','Gilt frame','Afternoon | tilted still life',
  'Petal veins','Canopy sweep','Folded fan','Threshold reeds','Portal direction inlay']);
-const kinds={'Curling carmine shoots':21,'Votive blades':24,'Bent flower stems':22,'Flower heart':23,'Fluted gourd':18,'Carved stalk':19,'Flared petals':20,'Mirror floor':1,'Panoramic frieze':11,'Vault':7,'Walkable ring':8,'Outer promenade':8,'Connecting passage':8,'Promenade floor lights':13,'Outer wall lights':13,'Outer wall light loops':13,'Radial passage':10,'Passage brass inlay':17,'Paving joints':17,'Ceiling corolla':16,'Dimensional whirlpool':12,'Portal barrel vault':5,'Portal cut stone':5,'Shadow at end of opening':9};
-const sways={"Twisted calligraphy":1,"Ribbon gilding":1,"Hanging wire":1,"Bent flower stems":2,"Folded leaves":2,"Leaf midribs":2,"Flared petals":2,"Flower heart":2,"Pollen stipples":2,"Ceiling corolla":3,"Oculus":17,"Oculus heart":18,"Faceted seed lanterns":4,"Lamp filaments":4,"Drifting iris motes":5,"Fluted gourd":6,"Carved stalk":6,"Stalk flutes":6,"Curling carmine shoots":7,"Votive blades":7,"Stuffed textile anemones":8,"Winged seeds":9,"Silver garden":9,"Outer wall lights":10,"Outer wall light loops":10,"Woven vortex":10,"Vortex stitches":10,"Ground fronds":11,"Painted eye relief":12,"Jewel irises":12,"Black pupils":12,"Catchlights":12,"Floating seed eyes":13,"Seed pupils":13,"Dimensional whirlpool":14};
+const kinds={'Curling carmine shoots':21,'Floor enamel marquetry':25,'Floor gilt veins':25,'Inlaid circles':25,'Inner brass band':25,'Outer brass band':25,'Outer engraved line':25,'Terrazzo joints':25,'Inlaid route markers':25,'Painted eye relief':27,'Votive blades':24,'Bent flower stems':22,'Flower heart':23,'Fluted gourd':18,'Carved stalk':19,'Flared petals':20,'Mirror floor':1,'Panoramic frieze':11,'Vault':7,'Walkable ring':8,'Outer promenade':8,'Connecting passage':8,'Promenade floor lights':13,'Outer wall lights':13,'Outer wall light loops':13,'Radial passage':10,'Passage brass inlay':17,'Paving joints':17,'Ceiling corolla':16,'Dimensional whirlpool':12,'Portal barrel vault':5,'Portal cut stone':5,'Shadow at end of opening':9};
+const sways={"Twisted calligraphy":1,"Ribbon gilding":1,"Hanging wire":1,"Bent flower stems":2,"Folded leaves":2,"Leaf midribs":2,"Flared petals":2,"Flower heart":2,"Pollen stipples":2,"Ceiling corolla":3,"Oculus":17,"Oculus heart":18,"Faceted seed lanterns":4,"Lamp filaments":4,"Drifting iris motes":5,"Fluted gourd":6,"Carved stalk":6,"Stalk flutes":6,"Curling carmine shoots":7,"Votive blades":22,"Stuffed textile anemones":8,"Winged seeds":21,"Lacquer hull":19,"Gunwale":19,"Floor enamel marquetry":20,"Floor gilt veins":20,"Silver garden":9,"Outer wall lights":10,"Outer wall light loops":10,"Woven vortex":10,"Vortex stitches":10,"Ground fronds":11,"Painted eye relief":12,"Jewel irises":12,"Black pupils":12,"Catchlights":12,"Floating seed eyes":13,"Seed pupils":13,"Dimensional whirlpool":14};
 // Perimeter exhibits have a dedicated arc. Keep the two walkways open.
 function transforms(mesh,x,z){
  if(layout.shellMeshes.includes(mesh))return [0,layout.shellScale];
@@ -1029,14 +1207,20 @@ gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
 function draw(reflecting,shadowOnly=false){
  seti('isRabbit',0);
  for(const b of shapes){
-  if(reflecting&&[1,8,10].includes(b.kind))continue;
+  if(reflecting&&[1,8,10,17,25].includes(b.kind))continue;
   if(shadowOnly&&[1,7,8,10,11,12,17].includes(b.kind))continue;
   const m=b.m;
   bind(0,b.t||dummy);seti('hasMap',!!b.t);seti('kind',b.kind);seti('sway',b.sway);
   setf('rough',m.pbrMetallicRoughness.roughnessFactor);setf('glow',m.extras.glow);setv('rgb',b.ink||m.extras.rgb);
   gl.bindVertexArray(b.vao);gl.drawElements(gl.TRIANGLES,b.count,gl.UNSIGNED_INT,0);
  }
- if(!shadowOnly)drawRabbit();
+ if(!shadowOnly){
+  if(!motionPaused&&walker.state.hop>=3&&ridePull[2]<.63){
+   seti('sway',0);seti('kind',26);gl.bindVertexArray(null);
+   gl.drawArraysInstanced(gl.TRIANGLES,0,12*8*6,48*3);
+  }
+  drawRabbit();
+ }
 }
 bind(1,dummy);bind(2,dummy);seti('depthPass',1);gl.viewport(0,0,1024,1024);
 gl.clear(gl.DEPTH_BUFFER_BIT);draw(false,true);seti('depthPass',0);
@@ -1045,7 +1229,7 @@ function resize(){
  const scale=Math.min(devicePixelRatio,1.20,1220/innerWidth,920/innerHeight);
  const nw=Math.max(1,Math.round(innerWidth*scale)),nh=Math.max(1,Math.round(innerHeight*scale));
  if(nw===w&&nh===h)return;
- w=canvas.width=nw;h=canvas.height=nh;rw=Math.max(1,Math.round(w*.55));rh=Math.max(1,Math.round(h*.55));
+ w=canvas.width=nw;h=canvas.height=nh;rw=Math.max(1,Math.round(w*.72));rh=Math.max(1,Math.round(h*.72));
  if(rt)gl.deleteTexture(rt);if(rb)gl.deleteRenderbuffer(rb);
  bind(0,null);rt=texture(rw,rh,false);rb=gl.createRenderbuffer();
  gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,rw,rh);
@@ -1055,13 +1239,17 @@ function resize(){
 function render(clock){
  resize();
  gl.uniform4fv(U.grabPull,ridePull);
- const b=walker.state;setv('rabbitContact',[b.x,b.z,Math.max(0,1-(b.y-.068)*2.4)]);
+ const b=walker.state;
+ setv('rabbitContact',[b.x,b.z,Math.max(0,1-(b.y-.068)*2.4)]);
+ gl.uniform4f(U.chase,b.hop+b.phase,b.age,b.activity*Math.sin(b.phase*Math.PI),motionPaused?0:1);
+ gl.uniform4fv(U.tracks,walker.tracks);
  const p=player,sa=Math.sin(p.yaw),ca=Math.cos(p.yaw),sb=Math.sin(p.pitch),cb=Math.cos(p.pitch);
  const cr=Math.cos(p.roll),sr=Math.sin(p.roll);
  setv('eye',[p.x,p.y+FLOOR+EYE,p.z]);setv('fwd',[sa*cb,sb,-ca*cb]);
  setv('right',[ca*cr-sa*sb*sr,cb*sr,sa*cr+ca*sb*sr]);
  setv('up',[-sa*sb*cr-ca*sr,cb*cr,ca*sb*cr-sa*sr]);
- const vertical=1/Math.tan((w<h?.65:.52)+.18*ridePull[1]);
+ const wide=(motionPaused?0:.085)*(1.-ease(ridePull[0]/.56));
+ const vertical=1/Math.tan((w<h?.65:.52)+wide+.18*ridePull[1]);
  gl.uniform2f(U.lens,vertical*h/w,vertical);gl.uniform2f(U.screen,w,h);setf('clock',clock);
  gl.clearColor(.079,.05,.102,1);bind(1,shadow);bind(2,dummy);
  gl.bindFramebuffer(gl.FRAMEBUFFER,rf);gl.viewport(0,0,rw,rh);setf('flip',-1);
