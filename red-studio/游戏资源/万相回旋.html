@@ -201,13 +201,13 @@ const EYE=1.63, FLOOR=.065, SPEED=2.85, BODY=.20;
 const spawn={x:0,y:0,z:1.7,yaw:.344,pitch:-.34,roll:0,vx:0,vz:0,vy:0,grounded:true};
 const player={...spawn};
 const pressed=new Set();
-let manualLook=0;
+let manualLook=0,drag=null,dirty=false;
 let playing=false,jumpQueued=false,portalReached=false, motionPaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const allowed=new Set(['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight']);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-function clearInput(){pressed.clear();jumpQueued=false;player.vx=0;player.vz=0}
+function clearInput(){drag=null;pressed.clear();jumpQueued=false;player.vx=0;player.vz=0}
 function resetPosition(){
- ride=null;ridePull.fill(0);delete document.body.dataset.riding;
+ dirty=true;ride=null;ridePull.fill(0);delete document.body.dataset.riding;
  Object.assign(player,spawn);walker.reset();clearInput();portalReached=false;manualLook=0;
 }
 const passes=layout.spokes.map(degrees=>{
@@ -305,11 +305,12 @@ function step(dt){
  manualLook=Math.max(0,manualLook-dt);
  // Assist a forward chase only while the player is looking at the rabbit.
  const turn=angleTo(p.yaw,Math.atan2(dx,-dz))-p.yaw;
- if(front>0&&!side&&!manualLook&&distance<3.5&&Math.abs(turn)<1.22&&Math.hypot(p.x,p.z)<4){
+ const assist=1-ease(manualLook/.22);
+ if(front>0&&!side&&assist>0&&distance<3.5&&Math.abs(turn)<1.22&&Math.hypot(p.x,p.z)<4){
   const portrait=innerWidth<innerHeight;
-  p.yaw+=(portrait?clamp(turn*11,-2.4,2.4):clamp(turn*7,-1.85,1.85))*dt;
-  const tilt=motionPaused?-Math.atan2(1.15,distance):.325-Math.atan2(1.63,distance);
-  p.pitch+=(tilt-p.pitch)*dt*4;
+  p.yaw+=(portrait?clamp(turn*11,-2.4,2.4):clamp(turn*7,-1.85,1.85))*dt*assist;
+  const tilt=motionPaused?-Math.atan2(1.15+p.y,distance):.325-Math.atan2(1.63+p.y,distance);
+  p.pitch+=(tilt-p.pitch)*dt*4*assist;
  }
  const length=Math.max(1,Math.hypot(front,side)),sx=Math.sin(p.yaw),cz=Math.cos(p.yaw);
  const running=pressed.has('ShiftLeft')||pressed.has('ShiftRight');
@@ -317,8 +318,8 @@ function step(dt){
  if((sx*front+cz*side)*dx+(sx*side-cz*front)*dz>0)
   speed=Math.min(speed,Math.max(0,distance-.78)*2.5);
  const vx=(sx*front+cz*side)*speed/length,vz=(-cz*front+sx*side)*speed/length;
- const ease=1-Math.exp(-dt*19);
- p.vx+=(vx-p.vx)*ease;p.vz+=(vz-p.vz)*ease;
+ const damping=1-Math.exp(-dt*19);
+ p.vx+=(vx-p.vx)*damping;p.vz+=(vz-p.vz)*damping;
  if(jumpQueued&&p.grounded){p.vy=3.65;p.grounded=false}
  jumpQueued=false;
  if(!p.grounded){
@@ -334,7 +335,8 @@ function step(dt){
 }
 function look(dx,dy,scale){
  if(ride||(!dx&&!dy))return;
- manualLook=1.25;
+ // Let a deliberate pan take over, but never lose the chase to a stray pixel.
+ manualLook=Math.min(.62,manualLook+Math.hypot(dx,dy)*scale*2.2);
  player.yaw=(player.yaw+dx*scale)%(2*Math.PI);
  player.pitch=clamp(player.pitch-dy*scale,-1.5,1.5);
 }
@@ -354,6 +356,7 @@ function wireControls(){
  enter.onclick=()=>begin(true);
  reset.onclick=()=>{resetPosition();if(playing&&!touch)begin(true)};
  function updateMotion(){
+  dirty=true;
   motion.setAttribute('aria-label',motionPaused?'恢复动态效果':'减少动态效果');
   motion.setAttribute('aria-pressed',String(motionPaused));
   if(motionPaused){
@@ -374,7 +377,6 @@ function wireControls(){
  window.addEventListener('keyup',e=>pressed.delete(e.code));
  window.addEventListener('blur',clearInput);document.addEventListener('visibilitychange',clearInput);
  document.addEventListener('mousemove',e=>{if(playing&&document.pointerLockElement===canvas)look(e.movementX,e.movementY,.0023)});
- let drag=null;
  canvas.addEventListener('pointerdown',e=>{
   if(!playing)return;
   if(ride){throwUp();return;}
@@ -382,10 +384,10 @@ function wireControls(){
   drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
  });
  canvas.addEventListener('pointermove',e=>{
-  if(!drag||drag.id!==e.pointerId||document.pointerLockElement===canvas)return;
+  if(!playing||!drag||drag.id!==e.pointerId||document.pointerLockElement===canvas)return;
   look(e.clientX-drag.x,e.clientY-drag.y,touch?.004:.0033);drag.x=e.clientX;drag.y=e.clientY;
  });
- for(const e of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(e,()=>{drag=null});
+ for(const e of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(e,ev=>{if(drag?.id===ev.pointerId)drag=null});
  for(const b of document.querySelectorAll('#touch button')){
   const key=b.dataset.key;
   b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);pressed.add(key);if(key==='Space'&&player.grounded)jumpQueued=true});
@@ -600,10 +602,11 @@ if(sway==16 && gl_VertexID<495){
  moved+=vec3(-.34,.12,.46)*pow(u,1.72);
  if(grabPull.w>0.){
   float wrap=clamp((u-.34)/.66,0.,1.);
-  float a=-.26-(1.65+4.9*grabPull.w)*wrap+.31*sin(grabPull.x*4.3+wrap*3.);
+  float a=-.26-(1.65+4.9*grabPull.w)*wrap+.38*sin(grabPull.x*4.3+wrap*3.);
   a+=grabPull.y*.52*sin(grabPull.x*6.3);
   float depth=.78-.26*wrap;
-  float r=1.21-.46*wrap+.12*cos(a*2.+grabPull.x*5.);
+  float r=1.27-.45*wrap+.105*cos(a*2.+grabPull.x*5.);
+  r+=.16*smoothstep(4.65,5.17,grabPull.x); // loosen just before the throw
   r+=.16*grabPull.y*cos(a+grabPull.x*6.3);
   vec3 radial=right*cos(a)+up*sin(a);
   vec3 coil=eye+depth*(fwd+r*(right*cos(a)/lens.x+up*sin(a)/lens.y));
@@ -612,7 +615,7 @@ if(sway==16 && gl_VertexID<495){
   center+=sin(arm*3.14159265)*(1.48*right+.55*up+1.33*fwd);
   float phi=uv.x*6.2831853;
   vec3 crossSection=radial*cos(phi)+fwd*sin(phi);
-  float width=mix(.21,min(.102,.16/lens.x),arm)*(1.-.57*wrap*wrap)*(1.-smoothstep(.91,1.,u));
+  float width=mix(.21,min(.096,.16/lens.x),arm)*(1.-.57*wrap*wrap)*(1.-smoothstep(.91,1.,u));
   // Let the stem follow the tangent out of view once it coils around the player.
   float tow=smoothstep(.65,1.,grabPull.w);
   center=mix(center,coil+(1.-arm)*radial*1.95,tow);
@@ -766,8 +769,11 @@ void main(){
  }
  vec3 base=hasMap?texture(img,tex).rgb:rgb;
 vec3 normal=normalize(n+.00001);vec3 v=normalize(eye*vec3(1,flip,1)-p);if(dot(normal,v)<0.)normal=-normal;
-vec3 l=normalize(vec3(-.34,.78,.53));vec3 q=sp*.5+.5;float sh=0.;
-for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){float dep=texture(shadowMap,q.xy+vec2(x,y)/1024.).r;sh+=q.z-.0011<dep?1.:0.;}sh/=9.;
+vec3 l=normalize(vec3(-.34,.78,.53));vec3 q=sp*.5+.5;float sh=1.;
+if(kind<5||kind==6||kind==8||kind==13||kind==14||kind==16||kind==17||kind==20||kind==25){
+ sh=0.;
+ for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){float dep=texture(shadowMap,q.xy+vec2(x,y)/1024.).r;sh+=q.z-.0011<dep?1.:0.;}sh/=9.;
+}
 float diffuse=max(dot(normal,l),0.);float side=max(dot(normal,normalize(vec3(.78,.38,-.46))),0.);
 float spec=pow(max(dot(normal,normalize(l+v)),0.),mix(80.,14.,rough));float rim=pow(1.-max(dot(normal,v),0.),3.);
 vec3 c=base*(.42+.48*diffuse*(.48+.52*sh)+.14*side+.12*max(normal.y,0.))+vec3(1.,.78,.62)*spec*(1.-rough)*.43*sh+vec3(.19,.16,.30)*rim*.25;
@@ -879,7 +885,13 @@ if(kind==12){
   c=mix(c,openEye(c,xy*1.16,blink*awake,gaze,clock),awake*blink);
  }
 }
-if(kind==13){
+if(kind==13&&p.y>.08){
+ // Only light the bridge chevrons on a detour. Send the pulse back to the chase.
+ float show=smoothstep(3.87,5.25,length(eye.xz));
+ if(show==0.)discard;
+ float pulse=.5+.5*cos(1.26*length(p.xz)+clock*4.);
+ c=mix(vec3(.17,.14,.19),base*(.72+.72*pulse*pulse),show);
+}else if(kind==13){
  float a=atan(p.x,-p.z);
  float run=pow(.5+.5*cos(a*13.-clock*2.9+length(p.xz)*1.9),6.);
  c+=base*(.13+.44*run);
@@ -890,29 +902,20 @@ if(kind==14){
  c+=vec3(.27,.14,.29)*glint;
 }
 if(kind==11){
- // Eye inks are drawn on the wall itself, so they read from the rear corridor.
- const float tau=6.283185307;
- float col0=floor(tex.x*32.);
- for(int n=-1;n<=1;n++){
-  float col=col0+float(n);
-  float k=mod(col+32.,32.);
-  vec2 center=vec2((col+.35)/32.,.48+.24*sin(tau*k/8.+clock*1.2));
-  vec2 d=(tex-center)*vec2(4096.,800.);
-  float angle=.74*sin(k*1.3+clock*1.6),co=cos(angle),si=sin(angle);
-  vec2 u=vec2(co*d.x+si*d.y,-si*d.x+co*d.y)/(64.+25.*cos(k*.9+clock*2.9));
-  float blinkTime=mod(clock+.31+k*.81,3.11+.17*mod(k,7.));
-  float blink=smoothstep(.0,.10,blinkTime)*(1.-smoothstep(.18,.34,blinkTime));
-  float lid=max(.038,.475*(1.-blink));
-  float eyeY=abs(u.y)/max(lid,.001);
-  float side=pow(max(0.,1.-abs(u.x)),.77);
-  float mask=(1.-smoothstep(side-.050,side+.045,eyeY))*(1.-smoothstep(.99,1.05,abs(u.x)));
-  vec3 tint=mix(vec3(.82,.56,.39),vec3(.97,.77,.57),smoothstep(.10,.33,side-eyeY));
-  float follow=mix(.13*sin(clock*.7+k),clamp(dot(eye.xz,vec2(cos(tau*k/32.),sin(tau*k/32.)))*.18,-.54,.54),grabPull.w);
-  float iris=length(vec2(u.x+follow,u.y/max(.21,1.-blink)*1.15));
-  tint=mix(tint,vec3(.27,.12,.24),1.-smoothstep(.236,.266,iris));
-  tint=mix(tint,vec3(.11,.07,.17),1.-smoothstep(.103,.123,iris));
-  c=mix(c,tint,mask);
- }
+ // The nearest section of the frieze wakes with the rabbit. Each almond fits
+ // inside one repeat of the net, including its tilt, so the seam stays clear.
+ float k=floor(tex.x*32.);
+ vec2 d=vec2((fract(tex.x*32.)-.5)*128.,(tex.y-.48-.21*sin(.785398*k+clock*1.2))*460.);
+ float angle=.38*sin(k*1.3+clock*1.6),co=cos(angle),si=sin(angle);
+ vec2 u=vec2(co*d.x+si*d.y,-si*d.x+co*d.y)/(39.+6.*cos(k*.9+clock*2.9));
+ vec2 dir=normalize(p.xz);
+ float nearRabbit=smoothstep(.54,.98,dot(dir,normalize(rabbitContact.xy)));
+ float blinkTime=mod(clock+.31+k*.81,3.11+.17*mod(k,7.));
+ float blink=smoothstep(.0,.10,blinkTime)*(1.-smoothstep(.18,.34,blinkTime));
+ float alert=chase.w*max(nearRabbit,grabPull.w);
+ float lid=mix(.38,.98,alert)*(1.-blink);
+ vec2 gaze=vec2(.34*dot(vec2(-dir.y,dir.x),rabbitContact.xy)/3.,-.04+.16*grabPull.w);
+ c=mix(c,openEye(c,u,lid,gaze,clock),.23+.47*alert);
  float pulse=.5+.5*sin(atan(p.x,-p.z)*8.-p.y*1.3-clock*1.05);
  c+=base*pulse*.068;
 }
@@ -948,7 +951,8 @@ if(kind==15){
 vec2 floorXY=p.xz+(eye.xz-p.xz)*((.035-p.y)/max(.1,eye.y-p.y));
 // The edge of the stage dissolves inwards. The same live room is visible
 // below the path, rippled by the rabbit's footsteps.
-if((kind==1||kind==8||kind==10||kind==25)&&flip>0.&&chase.w>0.){
+bool paintedFloor=kind==1||kind==8||kind==10||kind==25;
+if(paintedFloor&&flip>0.&&chase.w>0.){
  float r=length(floorXY);
  float wet=smoothstep(4.,9.,chase.x+.66*r)*(1.-smoothstep(4.1,5.65,r));
  float waves=sin(10.*r-clock*5.)*.0038;
@@ -958,21 +962,24 @@ if((kind==1||kind==8||kind==10||kind==25)&&flip>0.&&chase.w>0.){
  vec3 glass=vec3(.025,.018,.092)+below*vec3(.62,.57,.81);
  c=mix(c,glass,wet*(.36+.62*moat));
 }
-if(kind==1||kind==8||kind==10){
+if(paintedFloor){
  vec2 d=floorXY-rabbitContact.xy;
  // A small constellation pools under the rabbit and spreads across the mirror.
  float stepWave=(1.-smoothstep(.1,1.1,length(d)))*rabbitContact.z;
  float swell=grabPull.w*(.62+.38*sin(length(p.xz)*3.6-clock*5.));
  vec2 grid=floorXY*3.6;
  grid.x+=.5*mod(floor(grid.y),2.);
- float radius=.29*stepWave+.33*swell;
+ // When the rabbit waits, the nearest dots ripple out from its feet.
+ float waiting=chase.w*smoothstep(.48,.86,chase.y-tracks[2].z)*(1.-smoothstep(.01,.42,grabPull.x));
+ float breath=waiting*(.5+.5*cos(8.*length(d)-clock*4.8));
+ float radius=(.23+.13*breath)*stepWave+.33*swell;
  float dotMask=1.-smoothstep(radius,radius+.027,length(fract(grid)-.5));
  vec3 ink=mix(vec3(.95,.11,.46),vec3(.49,.99,.85),mod(floor(grid.x)+floor(grid.y),2.));
- c=mix(c,ink,dotMask*min(1.,radius*6.)*.84);
- c*=1.-rabbitContact.z*.48*exp(-dot(d,d)*10.);
+ c=mix(c,ink,dotMask*min(1.,radius*6.)*.74);
+ c*=1.-rabbitContact.z*.55*exp(-dot(d,d)*8.);
 }
 // The last three landings stay in world space when the rabbit moves on.
-if((kind==1||kind==8||kind==10||kind==25)&&chase.w>0.){
+if(paintedFloor&&chase.w>0.){
  for(int j=0;j<3;j++){
   vec4 printAt=tracks[j];
   float t=chase.y-printAt.z;
@@ -980,23 +987,26 @@ if((kind==1||kind==8||kind==10||kind==25)&&chase.w>0.){
   vec2 d=floorXY-printAt.xy;
   float distance=length(d);
   float wave=distance-t*3.65;
-  float fade=1.-smoothstep(.51,1.20,t);
+  float fade=1.-smoothstep(.44,.94,t);
   vec3 ink=mix(vec3(.99,.055,.42),vec3(.24,1.,.82),step(0.,wave));
   float ring=1.-smoothstep(.016,.044,abs(wave));
   float angle=atan(d.y,d.x);
   vec2 beads=vec2((fract(angle*4.456338+.5)-.5)*max(.12,distance)*.224,wave+.155);
   ring=max(ring,1.-smoothstep(.053,.072,length(beads)));
-  c=mix(c,ink,ring*fade*.74);
+  c=mix(c,ink,ring*fade*.58);
   if(distance>1.16)continue;
   float watch=1.-smoothstep(6.,9.,chase.x)*(1.-smoothstep(15.,18.,chase.x));
-  float open=smoothstep(.018,.23,t)*(1.-smoothstep(.63,1.16,t))*watch;
+  // Let the foot leave the print before its eyelid opens.
+  float left=smoothstep(.12,.53,length(printAt.xy-rabbitContact.xy));
+  float open=smoothstep(.07,.26,t)*(1.-smoothstep(.53,.93,t))*watch*left;
+  if(open<.01)continue;
   float ca=cos(printAt.w),sa=sin(printAt.w);
   mat2 facing=mat2(ca,sa,-sa,ca);
-  vec2 q=facing*d/(.62+.115*sin(t*3.8));
+  vec2 q=facing*d/(.45+.074*sin(t*3.8));
   vec2 look=facing*(eye.xz-printAt.xy);
   vec2 gaze=vec2(.29,.12)*look/max(.45,length(look));
   vec3 painted=openEye(c,q,open,gaze,t*3.);
-  c=mix(c,painted,smoothstep(.0,.12,open));
+  c=mix(c,painted,.80*smoothstep(.0,.33,open));
  }
 }
 // The split sends a single band of blue ink through the room. The old
@@ -1012,13 +1022,18 @@ if(grabPull.x>1.02&&chase.w>0.&&kind!=15&&kind!=16&&kind!=7&&kind!=12){
  c+=vec3(.06,.53,.74)*(1.-smoothstep(0.,.42,abs(front)));
 }
 if(catchLight>0.){
- // More dots appear as the shoot stretches. Anchor them to its skin.
- vec2 uvSpot=tex*vec2(5.,27.);
- uvSpot.x+=.5*mod(floor(uvSpot.y),2.);
- float spot=1.-smoothstep(.28,.32,length(fract(uvSpot)-.5));
- vec3 ink=mix(vec3(.93,.39,.45),vec3(.36,.048,.16),spot);
- c=mix(c,ink*(.63+.39*diffuse+.10*side),catchLight*grabPull.w);
- c+=catchLight*vec3(.15,.075,.054)*(.72+.25*sin(clock*2.6));
+ // A pulse of the rabbit's blue travels along the same lacquered coil.
+ float t=tex.y;
+ vec2 cells=tex*vec2(6.,29.);
+ cells.x+=.5*mod(floor(cells.y+.5),2.);
+ float pulse=smoothstep(1.62,2.16,grabPull.x)*pow(.5+.5*cos(9.*t-5.2*grabPull.x),3.);
+ float spots=printSpot(cells,.28+.086*cos(t*12.)+.036*pulse);
+ vec3 lacquer=mix(vec3(.97,.024,.15),vec3(1.,.07,.48),.37+.33*cos(t*11.));
+ vec3 ink=mix(lacquer,vec3(.068,.045,.79),pulse);
+ vec3 pearls=mix(vec3(1.,.9,.62),vec3(.18,1.,.91),pulse);
+ vec3 paint=mix(ink,pearls,spots);
+ vec3 shine=vec3(1.,.64,.48)*pow(max(dot(normal,normalize(v+l*.58)),0.),26.);
+ c=mix(c,paint*(.66+.30*diffuse+.19*side)+.25*shine+.13*rim,catchLight*grabPull.w);
 }
 outC=vec4(c,1);}`;
 function shader(t,txt){let s=gl.createShader(t);gl.shaderSource(s,txt);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
@@ -1141,6 +1156,18 @@ function seatPetals(array){
   }
  }
 }
+// The high lights are pairs of quads on the bridges. Reverse each pair
+// around its own centre, leaving the lights on the outer ring as they are.
+function turnBridgeLights(p){
+ for(let i=0;i<p.length;i+=24){
+  if(p[i+1]<.08)continue;
+  for(const axis of [0,2]){
+   let sum=0;
+   for(let j=i+axis;j<i+24;j+=3)sum+=p[j];
+   for(let j=i+axis;j<i+24;j+=3)p[j]=2*(sum/8)-p[j];
+  }
+ }
+}
 function reposition(mesh,array,normal,positions){
  const source=positions||array;
  for(let i=0;i<array.length;i+=3){
@@ -1162,6 +1189,20 @@ const inks={13:[1,.041,.11],14:[1,.91,.78],15:[.99,.115,.49],
  29:[.94,.072,.23],30:[.14,.78,.65],31:[.87,.095,.52],32:[1,.76,.044],
  54:[.90,.09,.48],57:[1,.063,.18],58:[1,.78,.037],59:[.14,.88,.72],
  69:[1,.04,.11],71:[1,.91,.78],72:[.92,.085,.43],73:[1,.82,.045],74:[.17,.84,.69]};
+// Conservative spheres for the perimeter exhibits. Keep the moving camera
+// coil, rotating floor and ceiling, and other unbounded groups in both passes.
+function exhibitBounds(sway,xyz){
+ let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+ for(let i=0;i<xyz.length;i+=3){
+  x0=Math.min(x0,xyz[i]);x1=Math.max(x1,xyz[i]);
+  y0=Math.min(y0,xyz[i+1]);y1=Math.max(y1,xyz[i+1]);
+  z0=Math.min(z0,xyz[i+2]);z1=Math.max(z1,xyz[i+2]);
+ }
+ // Include the sway amplitude and the inward pull on the flowers during a grab.
+ const pad=sway===2?1.25:sway===10?.26:1.1;
+ return {x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,
+  r:Math.hypot(x1-x0,y1-y0,z1-z0)/2+pad,pull:sway===2?1.55:0};
+}
 async function prepare({G,bytes}){
  const textures=await Promise.all(G.images.map(async im=>{
   const bm=await createImageBitmap(new Blob([bytes(im.bufferView)],{type:im.mimeType}));
@@ -1178,10 +1219,11 @@ async function prepare({G,bytes}){
   const name=mesh.name,index=G.meshes.indexOf(mesh);
   const pumpkin=['Fluted gourd','Carved stalk','Stalk flutes'].includes(name);
   const change=layout.artTurns[name]||layout.shellMeshes.includes(name)||pumpkin||
-   ['Votive blades','Winged seeds','Ceiling corolla','Floor enamel marquetry','Floor gilt veins'].includes(name);
+   ['Promenade floor lights','Votive blades','Winged seeds','Ceiling corolla','Floor enamel marquetry','Floor gilt veins'].includes(name);
   const position=change?new Float32Array(bytes(G.accessors[p.attributes.POSITION].bufferView).slice().buffer):null;
   const normal=change?new Float32Array(bytes(G.accessors[p.attributes.NORMAL].bufferView).slice().buffer):null;
-  if(name==='Ceiling corolla')seatPetals(position);
+  if(name==='Promenade floor lights')turnBridgeLights(position);
+  else if(name==='Ceiling corolla')seatPetals(position);
   else if(name==='Curling carmine shoots')seatShoots(position,index);
   else if(pumpkin)carvePumpkins(name,position,normal);
   else if(change){
@@ -1203,7 +1245,10 @@ async function prepare({G,bytes}){
   buffer(p.indices,gl.ELEMENT_ARRAY_BUFFER);
   const m=G.materials[p.material];
   const glaze=mesh.name==='Silver garden'?4:mesh.name==='Stuffed textile anemones'?3:undefined;
-  return {vao,count:G.accessors[p.indices].count,m,ink:[16,20,21,24].includes(kinds[name])?inks[index]:null,t:textures[m.pbrMetallicRoughness.baseColorTexture?.index??glaze],kind:kinds[mesh.name]||(mesh.name.startsWith('Hanging gate')||mesh.name.includes('filigree')||mesh.name==='Portal beaded enamel'?14:0),sway:mesh.name==='Curling carmine shoots'&&mesh===G.meshes[15]?16:sways[mesh.name]||(mesh.name.startsWith('Hanging gate')||mesh.name.includes('filigree')||mesh.name==='Portal beaded enamel'?15:0)};
+  const sway=mesh.name==='Curling carmine shoots'&&mesh===G.meshes[15]?16:sways[mesh.name]||(mesh.name.startsWith('Hanging gate')||mesh.name.includes('filigree')||mesh.name==='Portal beaded enamel'?15:0);
+  const bounds=[1,2,6,8,9,10,14,15,19,21,22].includes(sway)
+   ?exhibitBounds(sway,position||new Float32Array(bytes(G.accessors[p.attributes.POSITION].bufferView).slice().buffer)):null;
+  return {vao,bounds,sway,count:G.accessors[p.indices].count,m,ink:[16,20,21,24].includes(kinds[name])?inks[index]:null,t:textures[m.pbrMetallicRoughness.baseColorTexture?.index??glaze],kind:kinds[mesh.name]||(mesh.name.startsWith('Hanging gate')||mesh.name.includes('filigree')||mesh.name==='Portal beaded enamel'?14:0)};
  });
 }
 const shapes=(await Promise.all([...files,eyeData].map(f=>prepare(unpack(f))))).flat();
@@ -1261,11 +1306,13 @@ seti('img',0);seti('shadowMap',1);seti('mirror',2);gl.enable(gl.DEPTH_TEST);
 let shadow=texture(1024,1024,true),sf=gl.createFramebuffer();
 gl.bindFramebuffer(gl.FRAMEBUFFER,sf);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadow,0);
 gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
-function draw(reflecting,shadowOnly=false){
+function draw(reflecting,visible){
+ const shadowOnly=!visible;
  seti('isRabbit',0);
  for(const b of shapes){
   if(reflecting&&[1,8,10,17,25].includes(b.kind))continue;
   if(shadowOnly&&[1,7,8,10,11,12,17,27].includes(b.kind))continue;
+  if(visible&&b.bounds&&!visible(b.bounds,reflecting))continue;
   const m=b.m;
   bind(0,b.t||dummy);seti('hasMap',!!b.t);seti('kind',b.kind);seti('sway',b.sway);
   setf('rough',m.pbrMetallicRoughness.roughnessFactor);setf('glow',m.extras.glow);setv('rgb',b.ink||m.extras.rgb);
@@ -1282,7 +1329,7 @@ function draw(reflecting,shadowOnly=false){
  }
 }
 bind(1,dummy);bind(2,dummy);seti('depthPass',1);gl.viewport(0,0,1024,1024);
-gl.clear(gl.DEPTH_BUFFER_BIT);draw(false,true);seti('depthPass',0);
+gl.clear(gl.DEPTH_BUFFER_BIT);draw(false);seti('depthPass',0);
 let rf=gl.createFramebuffer(),rt,rb,w=0,h=0,rw=0,rh=0;
 function resize(){
  const scale=Math.min(devicePixelRatio,1.20,1220/innerWidth,920/innerHeight);
@@ -1304,25 +1351,38 @@ function render(clock){
  gl.uniform4fv(U.tracks,walker.tracks);
  const p=player,sa=Math.sin(p.yaw),ca=Math.cos(p.yaw),sb=Math.sin(p.pitch),cb=Math.cos(p.pitch);
  const cr=Math.cos(p.roll),sr=Math.sin(p.roll);
- setv('eye',[p.x,p.y+FLOOR+EYE,p.z]);setv('fwd',[sa*cb,sb,-ca*cb]);
- setv('right',[ca*cr-sa*sb*sr,cb*sr,sa*cr+ca*sb*sr]);
- setv('up',[-sa*sb*cr-ca*sr,cb*cr,ca*sb*cr-sa*sr]);
+ const fwd=[sa*cb,sb,-ca*cb],right=[ca*cr-sa*sb*sr,cb*sr,sa*cr+ca*sb*sr];
+ const up=[-sa*sb*cr-ca*sr,cb*cr,ca*sb*cr-sa*sr],eyeY=p.y+FLOOR+EYE;
+ setv('eye',[p.x,eyeY,p.z]);setv('fwd',fwd);setv('right',right);setv('up',up);
  const wide=(motionPaused?0:.085)*(1.-ease(ridePull[0]/.56));
- const vertical=1/Math.tan((w<h?.65:.52)+wide+.18*ridePull[1]);
- gl.uniform2f(U.lens,vertical*h/w,vertical);gl.uniform2f(U.screen,w,h);setf('clock',clock);
- gl.clearColor(.079,.05,.102,1);bind(1,shadow);bind(2,dummy);
- gl.bindFramebuffer(gl.FRAMEBUFFER,rf);gl.viewport(0,0,rw,rh);setf('flip',-1);
- gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);draw(true);
+ const vertical=1/Math.tan((w<h?.65:.52)+wide+.18*ridePull[1]),horizontal=vertical*h/w;
+ const scaleX=Math.hypot(1,horizontal),scaleY=Math.hypot(1,vertical);
+ function visible(b,mirror){
+  const x=b.x-p.x,y=(mirror?-b.y:b.y)-eyeY,z=b.z-p.z,r=b.r+b.pull*ridePull[3];
+  const depth=x*fwd[0]+y*fwd[1]+z*fwd[2];
+  return depth+r>0 &&
+   Math.abs(x*right[0]+y*right[1]+z*right[2])*horizontal<=depth+r*scaleX &&
+   Math.abs(x*up[0]+y*up[1]+z*up[2])*vertical<=depth+r*scaleY;
+ }
+ gl.uniform2f(U.lens,horizontal,vertical);gl.uniform2f(U.screen,w,h);setf('clock',clock);
+ gl.clearColor(.079,.05,.102,1);bind(1,shadow);
+ // No reflected pixel can reach the screen when every corner looks above the horizon.
+ if(fwd[1]<Math.abs(right[1])/horizontal+Math.abs(up[1])/vertical){
+  bind(2,dummy);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,rf);gl.viewport(0,0,rw,rh);setf('flip',-1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);draw(true,visible);
+ }
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);bind(2,rt);setf('flip',1);
- gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);draw(false);
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);draw(false,visible);
 }
+window.addEventListener('resize',()=>{dirty=true});
 wireControls();let last=performance.now(),t=0,carry=0;
 function loop(now){
- if(window.gallerySleeping){last=now;requestAnimationFrame(loop);return;}
+ if(window.gallerySleeping||(!playing&&!dirty)){last=now;requestAnimationFrame(loop);return;}
  const dt=Math.min(.080,(now-last)/1000);last=now;carry+=dt;
  while(carry>=1/120){step(1/120);if(playing)walker.update(1/120,player);carry-=1/120}
  if(!motionPaused&&playing)t+=dt;
- render(t);requestAnimationFrame(loop);
+ render(t);dirty=false;requestAnimationFrame(loop);
 }
 render(t);document.body.dataset.ready='true';
 status.textContent=touch?'拖动画面环视，使用方向键移动。':'WASD 移动，Shift 加速，空格跳跃。鼠标环视，Esc 暂停。';
