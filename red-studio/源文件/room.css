@@ -1,0 +1,73 @@
+:root {
+  color-scheme: light;
+  --paper: #ffebbf;
+  --ink: #291c39;
+  --blue: #173675;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #392737; color: var(--ink); }
+.glyphs { position: absolute; width: 0; height: 0; overflow: hidden; }
+#stage { position: relative; isolation: isolate; width: 100%; height: 100vh; height: 100svh; overflow: hidden; }
+#world { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#world:active { cursor: grabbing; }
+svg:not(.glyphs) { display: block; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+button { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; }
+button:focus-visible, input:focus-visible, #world:focus-visible { outline: 3px solid #ffbe34; outline-offset: -3px; }
+button:focus:not(:focus-visible) { outline: none; }
+#reset { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); border-radius: 50%; background: var(--paper); box-shadow: 0 1px 5px #2712275e; }
+.dock { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(13px, env(safe-area-inset-bottom)); display: flex; align-items: center; flex-wrap: wrap; gap: 7px; max-width: calc(100% - 28px); pointer-events: none; }
+nav, .actions, #adjust { display: flex; align-items: center; gap: 1px; padding: 2px; border-radius: 5px; background: var(--paper); box-shadow: 0 1px 6px #2b192b57; pointer-events: auto; }
+.actions:not(:has(button:not([hidden]))) { display: none; }
+.dock button { position: relative; border-radius: 3px; }
+nav button[aria-pressed=true], #object, #reach { color: var(--paper); background: var(--blue); }
+nav button[data-cue], #object[data-cue] { background: #f5bd4d; color: #2d2142; }
+nav button[data-cue]::after { content: ""; position: absolute; left: 29%; right: 26%; bottom: 3px; height: 3px; border-radius: 48%; background: #ab2523; transform: rotate(-5deg); }
+nav button[data-found]:not([data-cue])::after { content: ""; position: absolute; top: 2px; right: 2px; width: 9px; height: 5px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-47deg); }
+#gesture { position:absolute; pointer-events:none; width:110px; height:82px; margin:-27px 0 0 -55px; filter:drop-shadow(0 1px 2px #32141c99); }
+#gesture svg { width:100%; height:100%; color:#ffdf89; stroke-width:2.5; overflow:visible; }
+#gesture .hand { fill:#ffefc9; stroke:#301e47; stroke-width:2; transform:scale(.8); animation:touch-mark 1.24s infinite ease-in-out; }
+#gesture .swipe-mark { display:none; stroke-width:3.5; }
+#gesture:is([data-move=left],[data-move=right]) .hand { animation-name:slide-mark; }
+#gesture:is([data-move=left],[data-move=right]) .swipe-mark { display:block; }
+#gesture:is([data-move=left],[data-move=right]) .tap-mark { display:none; }
+#gesture[data-move=left] svg { transform:scaleX(-1); }
+@keyframes touch-mark { 0%,68%,100% { transform:translate(6px,10px) scale(.88); } 25%,45% { transform:translate(0) scale(.73); } }
+@keyframes slide-mark { 0%,12% { transform:translateX(-31px) scale(.81); } 78%,100% { transform:translateX(28px) scale(.8); } }
+#stage[data-opening] .dock { opacity:.15; }
+#stage[data-crossing] #gesture { display:none; }
+#adjust { padding-left: 9px; gap: 5px; }
+#adjust > svg { width: 21px; }
+#angle { width: clamp(65px, 12vw, 155px); height:44px; margin: 0 4px; accent-color: #a13d32; cursor: ew-resize; touch-action:none; }
+#adjust[data-aligned] #reach { background: #d5a12d; color: var(--ink); }
+#wash-over { position: absolute; inset: 0; pointer-events: none; background: #f9e6bc; opacity: 0; }
+#stage[data-crossing="water"] #wash-over { background: #91c9ab; }
+#stage[data-crossing] :is(.dock,#walk-pad,#score-toggle) { display: none; }
+#wanxiang { position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; border: 0; visibility: hidden; }
+#stage[data-room="wanxiang"] #wanxiang { visibility: visible; animation: surface-in .56s ease-out; }
+#stage[data-room="wanxiang"] { background: #91c9ab; }
+#stage[data-room="wanxiang"] > :not(#wanxiang,#score-toggle) { visibility: hidden; }
+#stage[data-room="wanxiang"] #score-toggle { display: grid; z-index: 5; right: max(14px,env(safe-area-inset-right)); }
+@keyframes surface-in { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: scale(1); } }
+#back-in { position: absolute; bottom: max(22px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: 54px; height: 54px; border-radius: 50%; background: var(--paper); color: var(--blue); box-shadow: 0 1px 6px #29133d77; }
+#stage[data-beats] [data-view="studio"]::after { content:""; position:absolute; bottom:4px; width:5px; height:5px; border-radius:50%; background:#ffcc56; transform:translateX(-5px); }
+#stage[data-beats="2"] [data-view="studio"]::after { box-shadow:10px 0 #ffcc56; }
+#water-picks { position: absolute; inset: 0; pointer-events: none; }
+#water-picks button { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: auto; min-width: 34px; min-height: 34px; }
+#water-picks button:focus-visible { outline: 2px solid #fff1b8; box-shadow: 0 0 0 3px #243b60; }
+#load { position: absolute; z-index: 3; inset: 0; display: grid; align-content: center; justify-items: center; gap: 20px; color: #eee0bf; background: #352635; }
+#load svg.load-sign { width: 54px; height: 54px; }
+#load:not([data-failed]) .load-sign { animation: breathe 1.3s ease-in-out infinite alternate; }
+#retry { border: 1px solid currentColor; border-radius: 50%; }
+#hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[hidden] { display: none !important; }
+@keyframes breathe { to { opacity: .42; transform: translateY(3px); } }
+@media (max-width: 650px) {
+  .dock { left: 8px; bottom: max(8px, env(safe-area-inset-bottom)); max-width: calc(100% - 16px); gap: 4px; }
+  nav, .actions, #adjust { gap: 0; }
+  .dock button { width: 44px; height: 44px; }
+  #adjust { gap: 4px; }
+  #angle { width: clamp(100px, 32vw, 155px); }
+  #reset { top: max(10px, env(safe-area-inset-top)); right: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }

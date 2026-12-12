@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#342432"><title>The Blue Chair</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="源文件/room.css"><link rel="stylesheet" href="源文件/行走.css">
+  <script defer src="游戏资源/耳影角度.js"></script><script defer src="游戏资源/颜料.js"></script>
+  <script defer src="游戏资源/模型.js"></script>
+  <script defer src="游戏资源/画室静物/窗镜与花盆.js"></script>
+  <script defer src="游戏资源/画室静物/灰绿静物台.js"></script>
+  <script defer src="游戏资源/画室.js"></script>
+</head>
+<body>
+<svg class="glyphs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="door" viewBox="0 0 32 32"><path d="M5 27h22M8 26V5h15v21M12 25V9l8-3v20zM16 16v2"/></symbol>
+    <symbol id="dive" viewBox="0 0 32 32"><path d="M16 3v16m-6-6 6 6 6-6M8 18c-9 2-7 7 8 7s17-5 8-7M6 26q10 5 20 0"/></symbol>
+    <symbol id="back" viewBox="0 0 32 32"><path d="M12 6 5 13l7 7M6 13h12q9 0 9 8v4"/></symbol>
+    <symbol id="fish" viewBox="0 0 32 32"><ellipse cx="16" cy="7.5" rx="10" ry="3.1"/><path d="M6 8l1 15c.6 5 17.4 5 18 0l1-15M9 18q4-6 10-1l4-3-1 7-3-2q-5 4-10-1z"/></symbol>
+    <symbol id="window" viewBox="0 0 32 32"><path d="M4 5h24M6 6v21h20V6M16 7v18M7 6q1 7 5 9l-4 7M25 6q-1 7-5 9l4 7M4 27h24"/></symbol>
+    <symbol id="chair" viewBox="0 0 32 32"><path d="M8 17 7 9q0-5 9-5t9 5l-1 8M5 24l-1-9q0-3 3-3l4 7h10l4-7q3 0 3 3l-1 9zM8 25l-1 3m17-3 1 3"/></symbol>
+    <symbol id="studio" viewBox="0 0 32 32"><path d="M4 24h24M7 25v3m18-3v3M11 9h7l-1 6q4 2 4 5t-7 3q-7 0-7-3t5-5zM14 9q-3-3-2-6 4 1 3 6m0 0q2-6 7-6-1 4-5 6"/></symbol>
+    <symbol id="rabbit" viewBox="0 0 32 32"><path d="M5 23q1-5 5-7C4 8 8 3 11 10l3 5C12 5 16 2 18 8l1 7q9 0 8 9l-3 2H11l-6 1 1-3z"/><path d="M9 20h.1"/></symbol>
+    <symbol id="restart" viewBox="0 0 32 32"><path d="M7 12a10 10 0 1 1-1 9M7 5v8h8"/></symbol>
+    <symbol id="watch" viewBox="0 0 32 32"><path d="M2 16q14-17 28 0-14 17-28 0z"/><circle cx="16" cy="16" r="4"/></symbol>
+    <symbol id="curtain" viewBox="0 0 32 32"><path d="M3 5h26M5 7v20l7-12q-6-3-6-8m21 0v20l-7-12q6-3 6-8M12 20l-4 3m12-3 4 3"/></symbol>
+    <symbol id="ear" viewBox="0 0 32 32"><path d="M10 27q-4-2-3-6l3-4C2 1 8-1 14 15l2 1C14 1 21 1 20 17q6 0 7 6"/><path d="m3 10-2-3m23 3 3-3"/></symbol>
+    <symbol id="turn" viewBox="0 0 32 32"><path d="M5 14c3-8 23-8 23 1 0 6-15 9-23 4m0 0 6-2m-6 2 4 5"/></symbol>
+    <symbol id="wash" viewBox="0 0 32 32"><path d="M4 20q7-7 13-3t11-2M6 25q7-5 13-2M18 4q-1 3-4 6-3 5 1 6 8 0 3-12z"/></symbol>
+    <symbol id="fault" viewBox="0 0 32 32"><path d="M4 6h24v18H4zM9 28h14M12 10l8 10m0-10-8 10"/></symbol>
+  </defs>
+</svg>
+<main aria-label="金鱼缸旁的蓝椅子">
+  <div id="stage">
+    <canvas id="world" tabindex="0" aria-label="画室，拖动转头，方向键走动。也可用地点按钮移动。"></canvas>
+    <div id="water-picks" aria-label="辨认水面的倒影" hidden>
+      <button type="button" data-mark="0" aria-label="观察第一片倒影"></button>
+      <button type="button" data-mark="1" aria-label="观察第二片倒影"></button>
+      <button type="button" data-mark="2" aria-label="观察第三片倒影"></button>
+    </div>
+    <div id="load" role="status" aria-label="正在布置画室">
+      <svg class="load-sign" aria-hidden="true"><use href="#wash"/></svg>
+      <button type="button" id="retry" aria-label="重新加载画室" hidden><svg aria-hidden="true"><use href="#restart"/></svg></button>
+    </div>
+    <div id="wash-over" aria-hidden="true"></div>
+    <button id="back-in" type="button" aria-label="回到红画室" hidden><svg aria-hidden="true"><use href="#back"/></svg></button>
+    <button id="reset" type="button" aria-label="重新入场"><svg aria-hidden="true"><use href="#restart"/></svg></button>
+    <div class="dock">
+      <nav aria-label="地点">
+        <button data-view="door" aria-label="门口"><svg aria-hidden="true"><use href="#door"/></svg></button>
+        <button data-view="table" aria-label="鱼缸旁"><svg aria-hidden="true"><use href="#fish"/></svg></button>
+        <button data-view="window" aria-label="窗边"><svg aria-hidden="true"><use href="#window"/></svg></button>
+        <button data-view="chair" aria-label="椅子旁"><svg aria-hidden="true"><use href="#chair"/></svg></button>
+        <button data-view="studio" aria-label="静物桌，轻敲桌面两下唤兔"><svg aria-hidden="true"><use href="#studio"/></svg></button>
+      </nav>
+      <div class="actions">
+        <button id="lure" aria-label="让蓝兔指引下一步" hidden><svg aria-hidden="true"><use href="#rabbit"/></svg></button>
+        <button id="object" aria-label="查看" hidden><svg aria-hidden="true"><use href="#watch"/></svg></button>
+      </div>
+      <div id="adjust" hidden>
+        <svg aria-hidden="true"><use href="#turn"/></svg>
+        <input id="angle" aria-label="转动扶手椅" type="range" min="-65" max="65" value="-39">
+        <button id="reach" aria-label="找那只左耳"><svg aria-hidden="true"><use href="#ear"/></svg></button>
+      </div>
+    </div>
+    <div id="hint" role="status" aria-live="polite"></div>
+  </div>
+</main>
+</body></html>

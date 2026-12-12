@@ -1,0 +1,6 @@
+# The runtime packs include base64 meshes and textures.
+游戏资源/*.js binary
+游戏资源/画室静物/*.js binary
+游戏资源/万相回旋.html binary
+源文件/局部画材.json binary
+vendor/*.min.js binary
