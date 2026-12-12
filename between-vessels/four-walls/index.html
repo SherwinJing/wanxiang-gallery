@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>四墙成画</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin:0; overflow:hidden; background:#fffaf3; }
+    canvas { display:block; touch-action:none; cursor:grab; outline:none; }
+    canvas:active { cursor:grabbing; }
+    nav { position:fixed; top:max(16px,env(safe-area-inset-top)); right:16px; display:flex; gap:7px; }
+    button { width:42px; height:42px; border:0; display:grid; place-items:center; color:#211f1b;
+      background:#fffaf1db; border-radius:2px; cursor:pointer; touch-action:manipulation; }
+    button:hover, button:focus-visible { background:#ffcf1f; }
+    button:focus-visible { outline:2px solid #201f1e; }
+    svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; }
+    [hidden], [data-phase="entering"] nav, [data-phase="waiting"] nav,
+    [aria-pressed="true"] .silent, [aria-pressed="false"] .sound { display:none; }
+    #stick { position:fixed; bottom:max(25px,env(safe-area-inset-bottom)); left:25px;
+      width:86px; height:86px; border:1px solid #211f1b55; border-radius:50%; touch-action:none; }
+    #stick div { margin:25px; width:36px; height:36px; border-radius:50%; background:#211f1b73; }
+    @media (pointer:fine) { #stick { display:none; } }
+    body:not([data-phase="playing"]) #stick { display:none; }
+  </style>
+  <script defer src="../music.js"></script>
+  <script defer src="../sound.js"></script>
+  <script defer src="three.min.js"></script>
+  <script defer src="room-assets.js"></script>
+  <script defer src="room.js"></script>
+  <script defer src="rabbit-assets.js"></script>
+  <script defer src="rabbits.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body data-phase="waiting">
+  <nav>
+    <button id="replay" aria-label="重玩四墙成画" hidden>
+      <svg viewBox="0 0 24 24"><path d="M4 4v6h6 M5 9a8 8 0 1 1 1 8"/></svg>
+    </button>
+    <button id="audio" aria-label="声音" aria-pressed="true">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/>
+        <path class="sound" d="M16 8q4 4 0 8m3-11q7 7 0 14"/>
+        <path class="silent" d="m16 10 5 5m0-5-5 5"/></svg>
+    </button>
+    <button id="expand" aria-label="切换全屏">
+      <svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+    </button>
+  </nav>
+  <div id="stick"><div></div></div>
+</body>
+</html>

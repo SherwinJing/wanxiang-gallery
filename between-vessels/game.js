@@ -25,7 +25,6 @@
   let mode = "intro";
   let checkpoint = 0;
   let current = 0;
-  let deaths = 0;
   let collected = 0;
   let inThroat = false;
   const bloom = $("bloom");
@@ -121,7 +120,6 @@
 
   function reset() {
     checkpoint = 0;
-    deaths = 0;
     collected = 0;
     worldTime = 0;
     offsets = offsetsAt(0);
@@ -218,7 +216,7 @@
     const landing = mode === "landing";
     if (!landing) sound.unlock();
     if (!boot()) return;
-    const began = mode === "intro" || mode === "won";
+    const began = mode === "intro";
     if (began) reset();
     mode = "playing";
     viewport.classList.add("in-game");
@@ -301,17 +299,80 @@
     $("start").focus({ preventScroll: true });
   }
 
+  // Preload behind the bottle game. Only the page holding the audio context switches tracks.
+  let walls, wallsReady = false, wallsTimer;
+  function prepareWalls() {
+    if (walls) return;
+    if (viaGallery) parent.postMessage("walls:prepare", "*");
+    else window.roomMusic.prepare("walls");
+    walls = document.createElement("iframe");
+    walls.id = "four-walls";
+    walls.title = "四墙成画";
+    walls.inert = true;
+    walls.allowFullscreen = true;
+    walls.src = "four-walls/index.html?from=vessels";
+    viewport.append(walls);
+  }
+  function enterWalls() {
+    if (mode !== "won" || !wallsReady) return;
+    walls.contentWindow.postMessage({
+      type:"walls:enter", quiet:quietArrival || reduceMotion.matches,
+      muted:$("sound").getAttribute("aria-pressed") === "false"
+    }, "*");
+  }
+  function retryWalls() {
+    if (mode !== "won" || $("retry-walls")) return;
+    const retry = document.createElement("button");
+    retry.id = "retry-walls";
+    retry.setAttribute("aria-label", "重新载入四墙成画");
+    retry.textContent = "↻";
+    retry.onclick = () => {
+      retry.remove();
+      walls.remove();
+      walls = null;
+      wallsReady = false;
+      prepareWalls();
+      wallsTimer = setTimeout(retryWalls, 15000);
+    };
+    viewport.append(retry);
+  }
+  window.addEventListener("message", event => {
+    if (!walls || event.source !== walls.contentWindow) return;
+    const data = event.data;
+    if (data === "walls:ready") {
+      wallsReady = true;
+      enterWalls();
+    }
+    if (data === "walls:visible" && mode === "won" && walls.inert) {
+      clearTimeout(wallsTimer);
+      $("retry-walls")?.remove();
+      if (viaGallery) parent.postMessage(data, "*");
+      else window.roomMusic.select("walls", 1.7);
+      walls.inert = false;
+      walls.style.opacity = "1";
+      walls.animate([{opacity:0},{opacity:1}], {
+        duration:quietArrival || reduceMotion.matches ? 220 : 810, easing:"ease-out"
+      });
+      walls.focus();
+    }
+    if (!walls.inert && data?.type === "walls:audio") {
+      if (viaGallery) parent.postMessage({type:"vessels:audio", muted:data.muted, paused:false}, "*");
+      else window.roomMusic.mute(data.muted);
+    }
+  });
   function win() {
     mode = "won";
     current = platforms.length - 1;
     updateRoute();
     sound.play("win");
-    setPlaying(false);
-    bloom.animate([{opacity:quietArrival || reduceMotion.matches ? .3 : 1},{opacity:0}],
-      {duration:820,easing:"ease-out"});
+    keys.clear();
+    for (const child of viewport.children) {
+      if (child !== canvas && child !== bloom && child !== walls) child.hidden = true;
+    }
     if (document.pointerLockElement === canvas) document.exitPointerLock();
-    setOverlay("Between Vessels", "Through", "2 / 2 seals   ·   " + deaths + (deaths === 1 ? " fall" : " falls"), "Replay");
-    $("start").focus({ preventScroll: true });
+    prepareWalls();
+    wallsTimer = setTimeout(retryWalls, 15000);
+    enterWalls();
   }
 
   function restart() {
@@ -380,6 +441,7 @@
     if (!action) return;
     if (action.id === "seal") {
       collected |= 1 << action.index;
+      prepareWalls();
       graphics.setPortalOpen(collected === 3);
       checkpoint = collected === 2 ? 0 : Math.max(checkpoint, seals[action.index].index);
       sound.play("seal");
@@ -414,7 +476,6 @@
   }
 
   function fall() {
-    deaths++;
     sound.play("fall");
     restore(checkpoint, true);
     showMessage("↺", 1);
@@ -640,6 +701,7 @@
       advance();
       elapsed -= dt;
     }
+    if (mode === "won") return;
     if (mode === "playing") draw();
     if (mode === "intro" && !document.hidden && boot()) {
       const seconds = now / 1000;

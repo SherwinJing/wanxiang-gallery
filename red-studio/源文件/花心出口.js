@@ -59,6 +59,8 @@
   },{once:true});
   window.addEventListener('message',e=>{
     if(!frame||e.source!==frame.contentWindow)return;
+    if(!frame.inert&&e.data==='walls:prepare')window.roomMusic.prepare('walls');
+    if(!frame.inert&&e.data==='walls:visible')window.roomMusic.select('walls',1.7);
     if(!frame.inert&&e.data?.type==='vessels:audio'){
       window.roomMusic.mute(e.data.muted);
       window.roomMusic.pause(e.data.paused);

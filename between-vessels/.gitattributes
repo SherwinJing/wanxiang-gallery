@@ -1,1 +1,3 @@
 *.score.js binary
+four-walls/*-assets.js binary
+four-walls/three.min.js binary

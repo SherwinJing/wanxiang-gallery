@@ -101,6 +101,12 @@
         tone(818, .09, .58, .054, 222);
         ceramic(988, .075, .59, .20);
         break;
+      case "split": {
+        const pitch = [440, 587, 698, 659, 880, 1174][variation];
+        for (let i = 0; i < 4; i++)
+          ceramic(pitch * [1, 1.5, 2, 3][i], .18 / (i+1), .48, i * .068);
+        break;
+      }
       case "win":
         [392, 494, 587, 784].forEach((pitch, index) => ceramic(pitch, .22, .93, index * .16));
         break;
