@@ -77,7 +77,7 @@ function createRabbitWalker(){
  return {state:b,tracks,reset,update,atThicket:()=>b.hop>=lure};
 }
 
-const layout={"spokes":[76,296],"halfWidth":1.05,"start":3.7,"join":9.15,"inner":8.55,"outer":10.95,"wall":11.73,"shellScale":1.318,"artTurns":{"Curling carmine shoots":-16,"Twisted calligraphy":27,"Ribbon gilding":27,"Hanging wire":27,"Lacquer hull":5,"Gunwale":5,"Stuffed textile anemones":5,"Floating seed eyes":5,"Seed pupils":5,"Woven vortex":-16,"Vortex stitches":-16,"Silver garden":-16,"Bent flower stems":16,"Folded leaves":16,"Leaf midribs":16,"Flared petals":16,"Flower heart":16,"Pollen stipples":16},"reedTurns":{"1":-17,"6":-22},"shellMeshes":["Panoramic frieze","Mirror floor","Vault","Vermilion cornice"]};
+const layout={"spokes":[76,296],"halfWidth":1.05,"start":3.7,"join":9.15,"inner":8.55,"outer":10.95,"wall":11.73,"shellScale":1.318,"artTurns":{"Curling carmine shoots":-16,"Twisted calligraphy":27,"Ribbon gilding":27,"Hanging wire":27,"Lacquer hull":5,"Gunwale":5,"Stuffed textile anemones":5,"Woven vortex":-16,"Vortex stitches":-16,"Silver garden":-16,"Bent flower stems":16,"Folded leaves":16,"Leaf midribs":16,"Flared petals":16,"Flower heart":16,"Pollen stipples":16},"reedTurns":{"1":-17,"6":-22},"shellMeshes":["Panoramic frieze","Mirror floor","Vault","Vermilion cornice"]};
 const canvas=document.querySelector('canvas'),entry=document.querySelector('#entry'),status=document.querySelector('#status');
 const enter=document.querySelector('#enter'),reset=document.querySelector('#reset'),motion=document.querySelector('#motion');
 const notice=document.querySelector('#notice'),reticle=document.querySelector('#reticle');
@@ -316,7 +316,7 @@ const wallBitmap=async ()=>{
  return createImageBitmap(new Blob([data],{type:'image/jpeg'}));
 };
 async function main(){
- const [files,[rabbitData,rabbitBitmap],wallImage]=await Promise.all([models(),rabbitAssets(),wallBitmap()]);
+ const [files,[rabbitData,rabbitBitmap],wallImage,eyeData]=await Promise.all([models(),rabbitAssets(),wallBitmap(),fetchBytes('./porcelain-eye.bin')]);
  const gl=canvas.getContext('webgl2',{antialias:true,alpha:false});
  if(!gl)throw new Error('请使用支持 WebGL 2 的浏览器打开。');
 const vertex=`#version 300 es
@@ -324,7 +324,7 @@ precision highp float;layout(location=0)in vec3 pos;layout(location=1)in vec3 no
 layout(location=3)in vec3 chip;
 uniform vec4 rabbitPos,rabbitPose,rabbitGait;
 uniform vec4 chase;uniform mediump int kind;uniform vec3 rabbitContact;
-uniform bool isRabbit;uniform vec4 grabPull;out float catchLight;out vec3 furPos;
+uniform bool isRabbit;uniform vec4 grabPull;out float catchLight;out vec3 localPos;flat out vec3 glance;
 vec3 rotateY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);}
 vec3 rotateX(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c);}
 vec3 lightCoord(vec3 w){return vec3(dot(w,normalize(vec3(.84,0,.54)))/15.,dot(w-vec3(0,2,0),normalize(vec3(.419,.629,-.652)))/15.,dot(w,normalize(vec3(.34,-.78,-.53)))/22.);}
@@ -334,12 +334,47 @@ float closeLid(float clock,float offset,float period){
  float doubleBlink=.83*smoothstep(.55,.65,t)*(1.-smoothstep(.69,.84,t))*step(3.05,period);
  return min(1.,blink+doubleBlink);
 }
-vec2 tiltedLid(vec2 p,vec2 center,float angle,float blink){
- vec2 d=p-center;vec2 axis=vec2(cos(angle),sin(angle)),up=vec2(-axis.y,axis.x);
- return center+axis*dot(axis,d)+up*dot(up,d)*(1.-blink*.94);
-}
 const vec2 eyeCenters[4]=vec2[4](vec2(1.48,2.12),vec2(-.10,3.74),vec2(-1.60,2.27),vec2(-.24,.99));
-const float eyeTilts[4]=float[4](-.30,.05,.31,.08);
+// Four porcelain eyes above the fan, five smaller ones above the boat.
+// One rigid frame per eye keeps the dot rows, lids and gaze together in the mirror.
+void floatEye(out vec3 point,out vec3 normal){
+ int k=gl_InstanceID;
+ float t=clock,i=float(k),motion=chase.w;
+ vec3 center,across;
+ float width,tilt,blink;
+ if(k<4){
+  const vec4 sizes=vec4(1.04,1.35,1.02,.68);
+  const vec4 angles=vec4(.30,-.05,-.31,-.08);
+  width=sizes[k];tilt=angles[k];across=vec3(-1,0,0);
+  center=vec3(eyeCenters[k],5.36);
+  center+=motion*vec3(.22*sin(2.78*t),.22*cos(3.4*t+.42*i),-.29*(1.+sin(3.2*t+1.9*i)));
+  blink=closeLid(t,1.31*i+.64,2.84+.31*i);
+ }else{
+  float j=i-4.;
+  across=vec3(-.707107,0,.707107);
+  width=.285;tilt=.18*sin(j*2.7);
+  center=vec3(4.89,3.41+.38*sin(j),4.89)+across*((j-2.)*.644);
+  float wave=3.*t+(center.x-center.z)*.56;
+  center+=motion*vec3(.26*cos(3.*t),.31+.40*sin(wave)+.063*sin(t*1.33+j*.9),-.26*cos(3.*t));
+  blink=closeLid(t,1.1+j*.73,3.4+j*.14);
+ }
+ blink*=motion;
+ vec3 upAxis=vec3(0,1,0);
+ mat3 frame=mat3(across*cos(tilt)-upAxis*sin(tilt),upAxis*cos(tilt)+across*sin(tilt),cross(across,upAxis));
+ // Squeeze the shell. The upper lid sweeps over the iris independently.
+ vec3 squeeze=vec3(1.,1.-.48*blink,1.-.21*blink);
+ point=center+width*(frame*(pos*squeeze));
+ normal=frame*(norm/squeeze);
+ vec3 look=normalize((eye-center)*frame);
+ // Follow the player, then pass a short eye roll down the row.
+ vec2 gaze=vec2(.42,.18)*look.xy;
+ float phase=mod(t-.16*i+(k<4 ? .37 : 2.06),3.92);
+ float roll=6.283185*smoothstep(.02,1.14,phase);
+ float sweep=smoothstep(.0,.23,phase)*(1.-smoothstep(.82,1.16,phase));
+ gaze=mix(gaze,.3*gaze+vec2(.335*cos(roll),.175*sin(roll)),sweep);
+ gaze=mix(gaze,vec2(.0,.165),smoothstep(1.08,1.6,grabPull.x));
+ glance=vec3(gaze*motion,blink);
+}
 void main(){
 vec3 moved=pos;
 if(sway>0&&!depthPass){
@@ -417,24 +452,7 @@ if(sway>0&&!depthPass){
  }
  if(sway==10){moved.y+=.19*f;moved.x+=.12*cos(t*.91+a*5.);}
  if(sway==11){moved.y+=.065*sin(t*2.1+a*9.)*smoothstep(.04,.65,pos.y);moved.xz+=.11*vec2(f,cos(t*1.7+a*3.))*smoothstep(.04,.68,pos.y);}
- if(sway==12){
-  // All 363 lid vertices (247 on the iris) must blink as a single unit.
-  int k=gl_VertexID/(kind==27?363:247);
-  float id=float(k),blink=closeLid(t,id*1.31+.64,2.84+id*.31);
-  moved.xy=tiltedLid(pos.xy,eyeCenters[k],eyeTilts[k],blink);
-  float peep=awake*(.5+.5*sin(t*3.2+id*1.9));
-  moved.z-=peep*.60;
-  moved.xy+=awake*vec2(.27*sin(t*2.78),.20*cos(t*3.4));
- }
- if(sway==13){
-  float angle=2.35619449;
-  float localX=pos.x*cos(angle)+pos.z*sin(angle);
-  float k=clamp(floor(localX/.644+2.5),0.,4.);
-  float y=3.05+.43*sin(k);
-  float blink=closeLid(t,1.1+k*.73,3.4+k*.14);
-  moved.y=y+(pos.y-y)*(1.-.92*blink)+.063*sin(t*1.33+k*.9);
- }
- if(sway==19||sway==8||sway==13){
+ if(sway==19||sway==8){
   float wave=3.*t+(pos.x-pos.z)*.56;
   moved.y+=awake*(.31+.40*sin(wave));
   moved.xz+=awake*vec2(.26,-.26)*cos(3.*t);
@@ -454,7 +472,8 @@ if(sway>0&&!depthPass){
  }
 }
 catchLight=0.;
-n=norm;
+n=norm;glance=vec3(0);
+if(kind==27)floatEye(moved,n);
 // Paint lifts from the outside edge of the dais in three staggered strands.
 // Each dot begins flat, rounds out, then winds into the ceiling aperture.
 if(kind==26){
@@ -566,11 +585,12 @@ if(isRabbit){
   n=rotateX(rotateY(n,life*(2.+5.*seed)),life*(6.-9.*seed));
  }
 }
-furPos=pos;
+localPos=pos;
+if(kind==27)localPos.z=norm.z; // Keep the back of the ceramic shell unpainted.
 p=moved;tex=kind==26?vec2(float(gl_InstanceID),0.):uv;sp=lightCoord(moved);if(depthPass){gl_Position=vec4(sp,1);return;}vec3 d=moved*vec3(1,flip,1)-eye;float z=dot(d,fwd);gl_Position=vec4(dot(d,right)*lens.x,dot(d,up)*lens.y,1.00126*z-.10006,z);}`;
 const frag=`#version 300 es
 precision highp float;in vec3 p,n,sp;in vec2 tex;out vec4 outC;uniform vec3 rgb,eye;uniform sampler2D img,shadowMap,mirror;uniform bool hasMap,depthPass;uniform int kind;uniform float rough,glow,flip,clock;uniform vec2 screen;
-uniform vec3 rabbitContact;uniform vec4 grabPull,chase,tracks[3];in float catchLight;in vec3 furPos;
+uniform vec3 rabbitContact;uniform vec4 grabPull,chase,tracks[3];in float catchLight;in vec3 localPos;flat in vec3 glance;
 // One painted eye appears first in the paw prints, then in the wall vortex.
 vec3 openEye(vec3 ground,vec2 q,float lid,vec2 gaze,float phase){
  float edge=abs(q.y)-.59*lid*max(0.,1.-pow(abs(q.x),1.72));
@@ -606,6 +626,39 @@ float printSpot(vec2 cells,float radius){
  float aa=clamp(fwidth(d)*.72,.012,.19);
  return 1.-smoothstep(radius-aa,radius+aa,d);
 }
+// Roll a painted pupil across a spherical cap. Clip the whole painting,
+// including both catchlights, with a single pair of lids.
+vec3 porcelainEye(vec3 local,vec3 glaze){
+ vec3 ink=vec3(.035,.012,.083),gold=vec3(1.,.83,.105);
+ float x=local.x,blink=glance.z;
+ float arc=max(0.,.35*(1.-1.62*x*x+.65*x*x*x*x));
+ float seam=-.24*arc;
+ float gap=arc*(1.-blink);
+ float edge=max(local.y-seam-1.24*gap,seam-local.y-.76*gap);
+ float aa=clamp(fwidth(local.y)+.32*fwidth(x),.002,.032);
+ // Keep the hand-shaped, spotted ceramic border from the original V2Fun mesh.
+ float whiteGlaze=smoothstep(.30,.59,glaze.b)*smoothstep(.026,.09,arc)*smoothstep(.0,.28,local.z);
+ vec3 border=glaze*vec3(1.34,1.12,1.06);
+ vec3 lid=mix(vec3(.72,.016,.14),vec3(1.,.07,.24),smoothstep(.0,.27,edge));
+ lid=mix(ink,lid,smoothstep(.007-aa,.016+aa,edge));
+ vec2 q=vec2(x,local.y*(1.-.48*blink))/.76;
+ vec3 ball=vec3(q,sqrt(max(0.,1.-dot(q,q))));
+ vec2 g=glance.xy/.76;
+ vec3 axis=vec3(g,sqrt(1.-dot(g,g)));
+ vec2 d=.76*(q-g*(ball.z+dot(axis,ball))/(1.+axis.z));
+ float r=length(d),angle=atan(d.y,d.x);
+ float sun=.5+.5*cos(angle*23.+r*16.);
+ vec3 iris=mix(vec3(.035,.30,.78),vec3(.01,.94,.80),sun*.54+.40);
+ iris=mix(iris,ink,smoothstep(.242-aa,.242+aa,r));
+ iris=mix(iris,gold,printSpot(vec2(angle*3.1831,(r-.219)*14.),.19));
+ iris=mix(ink,iris,smoothstep(.148-aa,.148+aa,r));
+ float glint=min(length(d-vec2(-.051,.069))-.048,length(d-vec2(.05,.102))-.016);
+ iris=mix(iris,vec3(1.),1.-smoothstep(-aa,aa,glint));
+ vec3 white=glaze*vec3(1.17,1.17,1.14);
+ vec3 paint=mix(iris,white,smoothstep(.269-aa,.269+aa,r));
+ paint=mix(paint,lid,max(smoothstep(-aa,aa,edge),smoothstep(.946,1.,blink)));
+ return mix(border,paint,whiteGlaze);
+}
 void main(){
  if(depthPass){outC=vec4(1);return;}
  // The disused radial spurs and the north plank used to cover the floor mosaic.
@@ -626,6 +679,10 @@ float diffuse=max(dot(normal,l),0.);float side=max(dot(normal,normalize(vec3(.78
 float spec=pow(max(dot(normal,normalize(l+v)),0.),mix(80.,14.,rough));float rim=pow(1.-max(dot(normal,v),0.),3.);
 vec3 c=base*(.42+.48*diffuse*(.48+.52*sh)+.14*side+.12*max(normal.y,0.))+vec3(1.,.78,.62)*spec*(1.-rough)*.43*sh+vec3(.19,.16,.30)*rim*.25;
 c+=base*glow*.53;
+if(kind==27){
+ vec3 enamel=porcelainEye(localPos,base);
+ c=enamel*(.85+.13*diffuse+.16*side)+vec3(.22,.14,.12)*spec+.045*rim;
+}
 if(kind==5) c=base*(.34+.43*smoothstep(-8.65,-6.21,p.z));
 
 if(kind==7||kind==11){
@@ -779,13 +836,13 @@ if(kind==15){
  coat=mix(coat,vec3(.39,1.,.89),mint);
  coat=mix(midnight,coat,smoothstep(.06,.58,max(base.r,base.b)));
  // Fan out three dots along each lobe, in the local frame before ear flex.
- bool tall=furPos.y+furPos.z>.635;
- float along=tall?furPos.y-.55:.090-furPos.z;
- float across=tall?abs(furPos.x)-.040-.46*along:furPos.y-.545-.49*along;
+ bool tall=localPos.y+localPos.z>.635;
+ float along=tall?localPos.y-.55:.090-localPos.z;
+ float across=tall?abs(localPos.x)-.040-.46*along:localPos.y-.545-.49*along;
  vec2 uvDot=vec2(across*1.42,along)*16.;
  float circle=length(vec2(uvDot.x,fract(uvDot.y)-.50));
  float size=.31+.055*sin(clock*3.2-uvDot.y);
- float fringe=(1.-smoothstep(size-.042,size+.042,circle))*smoothstep(.574,.613,furPos.y)*smoothstep(.063,.09,along);
+ float fringe=(1.-smoothstep(size-.042,size+.042,circle))*smoothstep(.574,.613,localPos.y)*smoothstep(.063,.09,along);
  coat=mix(coat,vec3(.39,1.,.89),fringe*(1.-rose));
  // The left and right eyes live on separate islands of rabbit-coat.jpg.
  vec2 eyeUV=(tex-(tex.y>.88?vec2(.425,.939):vec2(.338,.81)))*73.;
@@ -876,9 +933,10 @@ const pg=gl.createProgram();gl.attachShader(pg,shader(gl.VERTEX_SHADER,vertex));
 let U=Object.fromEntries('eye fwd right up lens flip depthPass rgb img shadowMap mirror hasMap rough glow screen kind clock sway rabbitPos rabbitPose rabbitGait isRabbit rabbitContact grabPull chase tracks'.split(' ').map(k=>[k,gl.getUniformLocation(pg,k)]));const seti=(k,v)=>gl.uniform1i(U[k],v),setf=(k,v)=>gl.uniform1f(U[k],v),setv=(k,v)=>gl.uniform3fv(U[k],v);
 
 const omitted=new Set(['Ground fronds','Scalloped sanctuary','Gilt frame','Afternoon | tilted still life',
- 'Petal veins','Canopy sweep','Folded fan','Threshold reeds','Portal direction inlay']);
-const kinds={'Curling carmine shoots':21,'Floor enamel marquetry':25,'Floor gilt veins':25,'Inlaid circles':25,'Inner brass band':25,'Outer brass band':25,'Outer engraved line':25,'Terrazzo joints':25,'Inlaid route markers':25,'Painted eye relief':27,'Votive blades':24,'Bent flower stems':22,'Flower heart':23,'Fluted gourd':18,'Carved stalk':19,'Flared petals':20,'Mirror floor':1,'Panoramic frieze':11,'Vault':7,'Walkable ring':8,'Outer promenade':8,'Connecting passage':8,'Promenade floor lights':13,'Outer wall lights':13,'Outer wall light loops':13,'Radial passage':10,'Passage brass inlay':17,'Paving joints':17,'Ceiling corolla':16,'Dimensional whirlpool':12,'Portal barrel vault':5,'Portal cut stone':5,'Shadow at end of opening':9};
-const sways={"Twisted calligraphy":1,"Ribbon gilding":1,"Hanging wire":1,"Bent flower stems":2,"Folded leaves":2,"Leaf midribs":2,"Flared petals":2,"Flower heart":2,"Pollen stipples":2,"Ceiling corolla":3,"Oculus":17,"Oculus heart":18,"Faceted seed lanterns":4,"Lamp filaments":4,"Drifting iris motes":5,"Fluted gourd":6,"Carved stalk":6,"Stalk flutes":6,"Curling carmine shoots":7,"Votive blades":22,"Stuffed textile anemones":8,"Winged seeds":21,"Lacquer hull":19,"Gunwale":19,"Floor enamel marquetry":20,"Floor gilt veins":20,"Silver garden":9,"Outer wall lights":10,"Outer wall light loops":10,"Woven vortex":10,"Vortex stitches":10,"Ground fronds":11,"Painted eye relief":12,"Jewel irises":12,"Black pupils":12,"Catchlights":12,"Floating seed eyes":13,"Seed pupils":13,"Dimensional whirlpool":14};
+ 'Petal veins','Canopy sweep','Folded fan','Threshold reeds','Portal direction inlay',
+ 'Painted eye relief','Jewel irises','Black pupils','Catchlights','Floating seed eyes','Seed pupils']);
+const kinds={'Curling carmine shoots':21,'Floor enamel marquetry':25,'Floor gilt veins':25,'Inlaid circles':25,'Inner brass band':25,'Outer brass band':25,'Outer engraved line':25,'Terrazzo joints':25,'Inlaid route markers':25,'Porcelain eye':27,'Votive blades':24,'Bent flower stems':22,'Flower heart':23,'Fluted gourd':18,'Carved stalk':19,'Flared petals':20,'Mirror floor':1,'Panoramic frieze':11,'Vault':7,'Walkable ring':8,'Outer promenade':8,'Connecting passage':8,'Promenade floor lights':13,'Outer wall lights':13,'Outer wall light loops':13,'Radial passage':10,'Passage brass inlay':17,'Paving joints':17,'Ceiling corolla':16,'Dimensional whirlpool':12,'Portal barrel vault':5,'Portal cut stone':5,'Shadow at end of opening':9};
+const sways={"Twisted calligraphy":1,"Ribbon gilding":1,"Hanging wire":1,"Bent flower stems":2,"Folded leaves":2,"Leaf midribs":2,"Flared petals":2,"Flower heart":2,"Pollen stipples":2,"Ceiling corolla":3,"Oculus":17,"Oculus heart":18,"Faceted seed lanterns":4,"Lamp filaments":4,"Drifting iris motes":5,"Fluted gourd":6,"Carved stalk":6,"Stalk flutes":6,"Curling carmine shoots":7,"Votive blades":22,"Stuffed textile anemones":8,"Winged seeds":21,"Lacquer hull":19,"Gunwale":19,"Floor enamel marquetry":20,"Floor gilt veins":20,"Silver garden":9,"Outer wall lights":10,"Outer wall light loops":10,"Woven vortex":10,"Vortex stitches":10,"Ground fronds":11,"Dimensional whirlpool":14};
 // Perimeter exhibits have a dedicated arc. Keep the two walkways open.
 function transforms(mesh,x,z){
  if(layout.shellMeshes.includes(mesh))return [0,layout.shellScale];
@@ -951,7 +1009,7 @@ function sculptFlowers(p,index){
 }
 function seatBoatAndBlades(name,index,p,n){
  if(name==='Votive blades'){
-  // Four mesh layers behind the last eye at z=5.53, even during the 17.5% pull.
+  // Keep the four layers behind the moving eyes.
   const z0=6.94+(index-29)*.25;
   for(let i=0;i<p.length;i+=3){
    p[i]*=.86;p[i+1]*=.803;p[i+2]=z0+(p[i+2]-6.25)*.10;
@@ -959,14 +1017,12 @@ function seatBoatAndBlades(name,index,p,n){
   }
   return;
  }
- if(!['Lacquer hull','Gunwale','Stuffed textile anemones','Floating seed eyes','Seed pupils'].includes(name))return;
+ if(!['Lacquer hull','Gunwale','Stuffed textile anemones'].includes(name))return;
  const c=Math.cos(140*Math.PI/180),s=Math.sin(140*Math.PI/180),q=Math.SQRT1_2;
- const lid=name==='Floating seed eyes',anemone=name==='Stuffed textile anemones';
- const width=.7*(lid ? .74:anemone ? .72:1),depth=anemone ? .67:1;
+ const anemone=name==='Stuffed textile anemones';
+ const width=.7*(anemone ? .72:1),depth=anemone ? .67:1;
  for(let i=0;i<p.length;i+=3){
-  // Mesh 26 holds eyes 0/2/4, mesh 28 holds 1/3. Keep each eyelid on one blink clock.
-  const center=lid?(2*Math.floor(i/(3*363))+(index===26?-2:-1))*.92:0;
-  const x=(c*p[i]+s*p[i+2]-center)*width+center*.7,z=6.13+(s*p[i]-c*p[i+2]-6.13)*depth;
+  const x=(c*p[i]+s*p[i+2])*width,z=6.13+(s*p[i]-c*p[i+2]-6.13)*depth;
   const nx=(c*n[i]+s*n[i+2])/width,nz=(s*n[i]-c*n[i+2])/depth;
   if(anemone){p[i+1]=.91*p[i+1]+.21;n[i+1]/=.91;}
   p[i]=(z-x)*q;p[i+2]=(z+x)*q;
@@ -1057,7 +1113,7 @@ async function prepare({G,bytes}){
   return {vao,count:G.accessors[p.indices].count,m,ink:[16,20,21,24].includes(kinds[name])?inks[index]:null,t:textures[m.pbrMetallicRoughness.baseColorTexture?.index??glaze],kind:kinds[mesh.name]||(mesh.name.startsWith('Hanging gate')||mesh.name.includes('filigree')||mesh.name==='Portal beaded enamel'?14:0),sway:mesh.name==='Curling carmine shoots'&&mesh===G.meshes[15]?16:sways[mesh.name]||(mesh.name.startsWith('Hanging gate')||mesh.name.includes('filigree')||mesh.name==='Portal beaded enamel'?15:0)};
  });
 }
-const shapes=(await Promise.all(files.map(f=>prepare(unpack(f))))).flat();
+const shapes=(await Promise.all([...files,eyeData].map(f=>prepare(unpack(f))))).flat();
 const animatedWall=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,animatedWall);
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,wallImage);
 gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
@@ -1116,11 +1172,13 @@ function draw(reflecting,shadowOnly=false){
  seti('isRabbit',0);
  for(const b of shapes){
   if(reflecting&&[1,8,10,17,25].includes(b.kind))continue;
-  if(shadowOnly&&[1,7,8,10,11,12,17].includes(b.kind))continue;
+  if(shadowOnly&&[1,7,8,10,11,12,17,27].includes(b.kind))continue;
   const m=b.m;
   bind(0,b.t||dummy);seti('hasMap',!!b.t);seti('kind',b.kind);seti('sway',b.sway);
   setf('rough',m.pbrMetallicRoughness.roughnessFactor);setf('glow',m.extras.glow);setv('rgb',b.ink||m.extras.rgb);
-  gl.bindVertexArray(b.vao);gl.drawElements(gl.TRIANGLES,b.count,gl.UNSIGNED_INT,0);
+  gl.bindVertexArray(b.vao);
+  if(b.kind===27)gl.drawElementsInstanced(gl.TRIANGLES,b.count,gl.UNSIGNED_INT,0,9);
+  else gl.drawElements(gl.TRIANGLES,b.count,gl.UNSIGNED_INT,0);
  }
  if(!shadowOnly){
   if(!motionPaused&&walker.state.hop>=3&&ridePull[2]<.63){

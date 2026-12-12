@@ -37,6 +37,7 @@ python -m http.server 8000
 | `canStand` 和 `step` | 玩家通行范围、移动速度和跳跃 |
 | `grab`、`swing` 和 `throwUp` | 触手缠绕、第一人称回旋和上抛 |
 | `vertex` 和 `frag` | 模型摆动、外墙眼睛、灯光和传送门效果 |
+| [porcelain-eye.bin](./porcelain-eye.bin)、`floatEye` 和 `porcelainEye` | 扇叶前的四只大眼和船上的五只小眼共用一件 V2Fun 陶瓷眼模型。Blender 减面后保留 3,200 个三角面。着色器控制眨眼、上下晃动和眼珠追视。 |
 | `models` 和 `rabbitAssets` | 场景、纹理和兔子模型的加载 |
 
 修改展厅代码或素材后，运行 `python red-studio/源文件/打包万相.py` 重建离线版。若分片名称变动，同时更新加载函数。穿过天花板中央的花心时，最外层页面的 `window` 收到一次 `gallery:portal` 事件，`event.detail` 含玩家的 `x`、`y`、`z`。
