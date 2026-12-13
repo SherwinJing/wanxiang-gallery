@@ -5,17 +5,18 @@
 function galleryWalker(room){
   const radius=.205, height=1.74, eye=room.stand.y-room.entry, step=.215;
 
-  const p={x:0,y:0,z:0,yaw:0,pitch:0,grounded:true};
+  const startZ=Math.hypot(room.stand.x,room.stand.z)+3.90;
+  const p={};
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
-  const station=room.station;
-  let speedX,speedZ,velocity,buffer,grace,lift;
-  function reset(byLens=false,z=station.z+(byLens?0:3.90)){
-    Object.assign(p,{x:0,y:room.entry,z,
-      yaw:0,pitch:byLens?-.127:-.122,grounded:true});
+  let speedX,speedZ,velocity,buffer,grace,lift,dirty;
+  function reset(_restart=false,z=startZ){
+    Object.assign(p,{x:0,y:room.entry,z,yaw:0,pitch:-.035,grounded:true,onPrint:false});
     stop();
     velocity=lift=0;
     grace=.10;
+    refresh();
   }
+  function refresh(){dirty=true;}
   function stop(){speedX=speedZ=buffer=0;}
   function turn(dx,dy){
     p.yaw=(p.yaw+dx)%(Math.PI*2);
@@ -28,6 +29,13 @@ function galleryWalker(room){
     return {at,target:at.clone().add(direction)};
   }
   function overlaps(b,x,z){
+    if(b.print){
+      // Find the closest point on the rotated tread to the player's feet.
+      const dx=x-b.x,dz=z-b.z;
+      const u=Math.max(0,Math.abs(dx*b.cos+dz*b.sin)-b.width/2);
+      const v=Math.max(0,Math.abs(dx*b.sin-dz*b.cos)-b.depth/2);
+      return u*u+v*v<radius*radius;
+    }
     return x+radius>b.left && x-radius<b.right && z+radius>b.back && z-radius<b.front;
   }
   function move(axis,delta,boxes){
@@ -36,13 +44,13 @@ function galleryWalker(room){
     const z=axis==="z"?p.z+delta:p.z;
     let top=p.y;
     for(const b of boxes){
-      if(b.top<=top+.00001||b.bottom>=p.y+height||!overlaps(b,x,z))continue;
+      if(b.print||b.top<=top+.00001||b.bottom>=p.y+height||!overlaps(b,x,z))continue;
       if(!p.grounded||b.top>p.y+step)return;
       top=b.top;
     }
     if(top>p.y){
       for(const b of boxes){
-        if(b.bottom>=p.y+height&&b.bottom<top+height&&overlaps(b,x,z))return;
+        if(!b.print&&b.bottom>=p.y+height&&b.bottom<top+height&&overlaps(b,x,z))return;
       }
       lift-=top-p.y;
       p.y=top;
@@ -62,19 +70,29 @@ function galleryWalker(room){
     move("z",speedZ*dt,boxes);
     velocity-=18.9*dt;
     const next=p.y+velocity*dt;
-    let support=-Infinity,roof=Infinity;
+    let support=-Infinity,roof=Infinity,printed=-Infinity,riser=-Infinity;
     for(const b of boxes){
       if(!overlaps(b,p.x,p.z))continue;
+      // Prints have no sides or underside. Cross them freely on ascent,
+      // land from above, and only step up while already standing.
+      if(b.print){
+        if(b.top<=p.y+.00001)printed=Math.max(printed,b.top);
+        else if(p.grounded&&b.top<=p.y+step)riser=Math.max(riser,b.top);
+        continue;
+      }
       if(b.top<=p.y+.00001)support=Math.max(support,b.top);
       if(b.bottom>=p.y+height-.00001)roof=Math.min(roof,b.bottom-height);
     }
+    if(riser<=roof)printed=Math.max(printed,riser);
+    support=Math.max(support,printed);
     if(velocity<=0&&(next<=support||(p.grounded&&p.y-support<=step))){
       if(p.grounded)lift+=p.y-support;
       p.y=support;
       velocity=0;
       p.grounded=true;
+      p.onPrint=printed===support;
     }else{
-      p.grounded=false;
+      p.grounded=p.onPrint=false;
       p.y=Math.min(next,roof);
       if(next>roof)velocity=0;
     }
@@ -90,15 +108,13 @@ function galleryWalker(room){
     speedZ+=((s*right-c*forward)*speed-speedZ)*blend;
     if(Math.abs(speedX)<.001)speedX=0;
     if(Math.abs(speedZ)<.001)speedZ=0;
-    if(!speedX&&!speedZ&&!buffer&&p.grounded&&!lift)return false;
+    if(!dirty&&!speedX&&!speedZ&&!buffer&&p.grounded&&!lift)return false;
+    dirty=false;
     const n=Math.max(1,Math.ceil(dt*100));
     for(let i=0;i<n;i++)integrate(dt/n,boxes);
     if(p.y<-2.8){reset(true);return "fell";}
     return true;
   }
-  function nearCamera(){
-    return p.grounded&&Math.abs(p.y-room.entry)<.24&&Math.hypot(p.x-station.x,p.z-station.z)<4.35;
-  }
   reset();
-  return {p,reset,stop,turn,camera,update,nearCamera,jump(){buffer=.14;}};
+  return {p,reset,stop,turn,camera,update,refresh,jump(){buffer=.14;}};
 }

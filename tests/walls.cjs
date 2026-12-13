@@ -55,10 +55,15 @@ async function check(browser,phone){
     const settled=name=>id(name).evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))).then(()=>{}));
     await phase('roaming');
     const shutter=await id('shutter').elementHandle();
+    const state=()=>game.evaluate(()=>({...document.body.dataset}));
+    const checkState=async expected=>{
+      const actual=await state();
+      for(const [key,value] of Object.entries(expected))
+        assert.equal(actual[key],String(value),'unexpected '+key+' in '+JSON.stringify(actual));
+    };
     const stage=async name=>{
       await phase(name);
-      const free=["roaming","crossing","inside"].includes(name);
-      await id(free?'jump':'shutter').waitFor({state:'visible'});
+      await id(name==='roaming'?'jump':'shutter').waitFor({state:'visible'});
       assert(await shutter.evaluate(node=>node===document.getElementById('shutter')),'shutter replaced in '+name);
       await visibleUI();
     };
@@ -68,23 +73,54 @@ async function check(browser,phone){
       const r=await id(name).boundingBox();
       return {x:r.x+r.width/2,y:r.y+r.height/2,id:number};
     };
-    await stage("roaming");
-    await shot("gallery");
-    const nearby=value=>game.locator('body[data-near="'+value+'"]').waitFor({state:'attached'});
-    await nearby(true);
-    // Register before the jump. A busy browser can finish the whole jump
-    // between two Playwright selector polls.
+    // Count simulated frames, not wall time, so software rendering doesn't cut a walk short.
+    const frames=n=>game.evaluate(async count=>{
+      while(count-->0)await new Promise(requestAnimationFrame);
+    },n);
+    const walkUntil=async (key,condition)=>{
+      if(phone){
+        const stick=await centerOf('stick',1);
+        await touch('Start',stick);
+        if(key==='a')stick.x-=37;
+        else stick.y+=key==='w'?-37:37;
+        await touch('Move',stick);
+      }else await page.keyboard.down(key);
+      try{await condition();}
+      finally{
+        if(phone)await touch('End');
+        else await page.keyboard.up(key);
+      }
+    };
+    const raise=async()=>{
+      if(phone)await press('raise');else await page.keyboard.press('e');
+      await stage('playing');
+    };
+    const snap=async (count,button=phone)=>{
+      if(button)await press('shutter');else await page.keyboard.press('Space');
+      await stage('roaming');
+      await checkState({prints:count});
+      await settled('light');
+      await page.waitForTimeout(190);
+    };
+    const reset=async()=>{
+      await press('reset');
+      await stage('roaming');
+      await checkState({prints:0,solved:false,grounded:true,floor:'gallery',falls:0});
+    };
+    await stage('roaming');
+    await checkState({prints:0,grounded:true,floor:'gallery'});
+    await shot('gallery');
+    // Record a whole jump even if the player lands between two Playwright polls.
     await game.evaluate(()=>{
       const body=document.body;
-      const leave=new MutationObserver(()=>{
-        if(body.dataset.near==="false"){
-          window.leftCamera=true;
-          leave.disconnect();
+      const jump=new MutationObserver(()=>{
+        if(body.dataset.grounded==='false'){
+          window.jumped=true;
+          jump.disconnect();
         }
       });
-      leave.observe(body,{attributes:true,attributeFilter:["data-near"]});
+      jump.observe(body,{attributes:true,attributeFilter:['data-grounded']});
     });
-    const airborne=()=>game.waitForFunction(()=>window.leftCamera);
     if(phone){
       const stick=await centerOf("stick",1),jump=await centerOf("jump",3);
       const eye={x:width*.65,y:height*.48,id:2};
@@ -95,29 +131,45 @@ async function check(browser,phone){
       eye.x+=38;
       await touch("Move",stick,eye);
       await touch("Start",stick,eye,jump);
-      await airborne();
-      await shot("jump");
-      await touch("End");
+    }else await page.keyboard.press("Space");
+    await game.waitForFunction(()=>window.jumped);
+    await shot("jump");
+    if(phone)await touch("End");
+    await game.waitForFunction(()=>document.body.dataset.grounded==='true');
+
+    // Strafe away from spawn. The camera can be raised and turned here, too.
+    await reset();
+    await walkUntil('a',()=>game.evaluate(async()=>{
+      let prev=performance.now(),elapsed=0;
+      while(elapsed<470){
+        const now=await new Promise(requestAnimationFrame);
+        elapsed+=Math.min(100,now-prev);
+        prev=now;
+      }
+    }));
+    await press('raise');await stage('playing');
+    if(phone){
+      const eye={x:width*.65,y:height*.46,id:2};
+      await touch('Start',eye);
+      eye.x-=141;
+      await touch('Move',eye);
+      await touch('End');
     }else{
-      await page.keyboard.press("Space");
-      await airborne();
-      await shot("jump");
-      await nearby(true);
       await page.mouse.move(720,345);await page.mouse.down();
       await page.mouse.move(340,353,{steps:6});await page.mouse.up();
-      await shot('left');
-      await page.keyboard.down('w');await nearby(false);await page.keyboard.up('w');
-      await id('bearing').click();
-      await shot("station");
     }
-    await press("reset");
-    await nearby(true);
-    await press("raise");await stage("playing");
-    if(phone)await press("lower");else await page.keyboard.press("Escape");
-    await stage("roaming");
-    if(phone)await press('raise');else await page.keyboard.press("e");
-    await stage("playing");
-    await page.waitForTimeout(400);
+    await frames(3);
+    await shot('off-angle');
+    await snap(1,true);
+    await checkState({solved:false,floor:'gallery'});
+    await shot('side-print');
+
+    await reset();
+    await raise();
+    if(phone)await press('lower');else await page.keyboard.press('Escape');
+    await stage('roaming');
+    await checkState({prints:0});
+    await raise();
     await shot("initial");
     if(phone){
       for(const size of [{width:height,height:width},{width,height}]){
@@ -134,102 +186,74 @@ async function check(browser,phone){
     await press('reference');
     await game.locator('#reference[aria-expanded="false"]').waitFor();
     await settled('reference');
-    // Hold forward through the threshold, then release before photographing
-    // the first view of the new terrain. Never skip a door with a test hook.
-    const forwardUntil=async condition=>{
-      if(phone){
-        const stick=await centerOf('stick',1);
-        await touch('Start',stick);
-        stick.y-=37;
-        await touch('Move',stick);
-      }else await page.keyboard.down('w');
-      try{await condition();}
-      finally{
-        if(phone)await touch('End');
-        else await page.keyboard.up('w');
-      }
-    };
-    const enterPhoto=async aligned=>{
-      await stage('crossing');
-      assert(!await id('ending').isVisible(),'the photograph must be entered on foot');
-      await shot(aligned?'gate':'wrong-gate');
-      if(aligned&&!phone&&process.env.WALL_SHOTS){
-        await forwardUntil(()=>game.evaluate(async()=>{
-          let t=performance.now(),walk=0;
-          while(walk<910){
-            const now=await new Promise(requestAnimationFrame);
-            walk+=Math.min(100,now-t);
-            t=now;
-          }
-        }));
-        await shot('portal');
-      }
-      await forwardUntil(()=>game.waitForFunction(()=>document.body.dataset.phase==="inside"));
-      await stage('inside');
-      await settled('light');
-      await shot(aligned?'terrain':'wrong-terrain');
-      assert.equal(await game.locator('body').getAttribute('data-falls'),'0');
-      assert(!await id('ending').isVisible(),'entering the photograph is not the finish');
-    };
-    // An off-axis picture must still be enterable. Its broken path leads to
-    // a fall and a respawn inside the same photograph rather than a victory.
-    await press('shutter');
-    await enterPhoto(false);
-    await forwardUntil(()=>game.waitForFunction(()=>{
-      const {phase,falls}=document.body.dataset;
-      return phase!=="inside"||Number(falls)>0;
+
+    // The starting view is off-axis. Its geometry is still walkable, and
+    // a second exposure can grow from the first without resetting the world.
+    assert.notEqual((await state()).focus,'locked');
+    await snap(1);
+    await checkState({solved:false,floor:'gallery'});
+    await shot('first-print');
+    await walkUntil('w',()=>game.waitForFunction(()=>{
+      const {floor,grounded,falls,phase}=document.body.dataset;
+      return (grounded==='true'&&floor==='print')||Number(falls)>0||phase!=='roaming';
     }));
-    assert.equal(await game.locator('body').getAttribute('data-phase'),'inside');
-    assert(Number(await game.locator('body').getAttribute('data-falls'))>0);
-    assert(!await id('ending').isVisible(),'a broken path cannot finish the game');
-    if(phone)await press('jump');else await page.keyboard.press('Space');
-    if(phone)await press('undo');else await page.keyboard.press('r');
-    await stage('playing');
-    // Steer using only the visible split-image alignment gauge, without accessing game state.
-    const read=()=>game.evaluate(()=>{
-      const rect=document.querySelector('#meter').getBoundingClientRect();
-      const dot=document.querySelector('#pilot').getBoundingClientRect();
-      return [(dot.left+dot.width/2-rect.left)/rect.width-.5,(dot.top+dot.height/2-rect.top)/rect.height-.5];
-    });
-    const drag=async(dx,dy)=>{
-      const x=width*.5,y=height*.46;
-      if(!phone){
-        await page.mouse.move(x,y);await page.mouse.down();
-        await page.mouse.move(x+dx,y+dy,{steps:5});await page.mouse.up();
-      }else{
-        const event=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
-        await event("touchStart",[{x,y}]);
-        await event("touchMove",[{x:x+dx,y:y+dy}]);
-        await event("touchEnd",[]);
-      }
-      await page.waitForTimeout(420);
-    };
-    const before=await read();
-    assert(Math.hypot(...before)>.09,'start away from solution');
-    const side=Math.min(width,height);
-    const center=async()=>{
-      await id('meter').waitFor({state:'visible'});
-      for(let n=0;n<6;n++){
-        const [x,y]=await read();
-        // A sub-threshold drag is a tap, and would activate the shutter.
-        if(Math.hypot(x,y)*side<(phone?7:4))break;
-        await drag(-x*side,-y*side);
-      }
-    };
-    const locked=name=>game.locator('body[data-phase="'+name+'"][data-focus="locked"]').waitFor({state:'attached'});
-    await center();
-    await locked('playing');
-    await shot("aligned");
-    if(phone)await press("shutter");else await page.keyboard.press('Space');
-    await enterPhoto(true);
-    if(!phone){
-      // The same frame must also lead back to the original gallery.
-      await page.keyboard.down('s');
-      try{await phase('crossing');}finally{await page.keyboard.up('s')}
-      await forwardUntil(()=>phase('inside'));
+    await frames(4);
+    await checkState({phase:'roaming',prints:1,grounded:true,floor:'print',falls:0});
+    await raise();
+    await checkState({floor:'print',prints:1});
+    await shot('on-print');
+    // Turn on the new deck and expose a branching path toward the right wall.
+    if(phone){
+      const eye={x:width*.16,y:height*.50,id:2};
+      await touch('Start',eye);
+      eye.x+=252;
+      await touch('Move',eye);
+      await touch('End');
+    }else{
+      await page.mouse.move(320,355);await page.mouse.down();
+      await page.mouse.move(835,369,{steps:7});await page.mouse.up();
     }
-    // The aligned path is walkable from its entrance all the way to the rabbit.
-    await forwardUntil(()=>phase('complete'));
+    await frames(3);
+    await snap(2);
+    await checkState({floor:'print',falls:0});
+    await shot('extension');
+    await walkUntil('w',()=>game.evaluate(async()=>{
+      let prev=performance.now(),elapsed=0;
+      while(elapsed<870){
+        const now=await new Promise(requestAnimationFrame);
+        elapsed+=Math.min(100,now-prev);
+        prev=now;
+      }
+    }));
+    await frames(4);
+    await checkState({floor:'print',falls:0,grounded:true});
+    await shot('branch');
+    for(const count of [1,0]){
+      if(phone)await press('undo');else await page.keyboard.press('r');
+      await checkState({prints:count,phase:'roaming'});
+    }
+
+    // Find focus on foot while looking through the camera. Sample every
+    // rendered frame and reverse if momentum carries us beyond the sweet spot.
+    await reset();
+    await raise();
+    assert.notEqual((await state()).focus,'locked');
+    for(const key of ['w','s','w']){
+      await walkUntil(key,()=>game.waitForFunction(()=>{
+        const {phase,focus,falls}=document.body.dataset;
+        return focus==='locked'||phase!=='playing'||Number(falls)>0;
+      }));
+      await frames(6);
+      await checkState({phase:'playing',falls:0});
+      if((await state()).focus==='locked')break;
+    }
+    await checkState({focus:'locked',prints:0});
+    await shot('aligned');
+    await snap(1);
+    await checkState({solved:true,falls:0});
+    assert(!await id('ending').isVisible(),'the player must still walk to the rabbit');
+    await shot('bridge');
+    await walkUntil('w',()=>phase('complete'));
     await id('ending').waitFor({state:'visible'});
     await visibleUI();
     await settled('ending');
@@ -242,13 +266,11 @@ async function check(browser,phone){
     if(process.env.WALL_SHOTS)await print.saveAs(path.join(process.env.WALL_SHOTS,(phone?'phone':'desk')+'-print.png'));
     if(!phone){
       await press('replay');await stage('roaming');
-      await press('raise');await stage('playing');
-      assert(Math.hypot(...await read())>.09);
-      const old=await id('pilot').evaluate(node=>node.getBoundingClientRect().x);
-      await page.keyboard.down('ArrowRight');
-      try{
-        await game.waitForFunction(x=>document.getElementById('pilot').getBoundingClientRect().x!==x,old);
-      }finally{await page.keyboard.up('ArrowRight')}
+      await checkState({prints:0,solved:false,grounded:true,floor:'gallery',falls:0});
+      await raise();
+      assert.notEqual((await state()).focus,'locked');
+      await page.keyboard.press("Escape");
+      await stage('roaming');
     }else{
       await press('home');await page.waitForURL(base);
       assert.equal(page.frames().length,1);

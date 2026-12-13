@@ -2,7 +2,7 @@
 function cameraControls(canvas,actions){
   const keys=new Set();
   const stick=document.getElementById("stick"),handle=stick.firstElementChild;
-  const roaming=()=>actions.phase()==="roaming"||actions.phase()==="crossing"||actions.phase()==="inside";
+  const roaming=()=>actions.phase()==="roaming"||actions.phase()==="playing";
   const locked=()=>document.pointerLockElement===canvas;
   let drag,thumb,stickX=0,stickZ=0,acquired=0;
   function unlock(){
@@ -75,20 +75,17 @@ function cameraControls(canvas,actions){
       return;
     }
     canvas.setPointerCapture(e.pointerId);
-    const box=document.getElementById('meter').getBoundingClientRect();
-    const onMeter=box.width>0 && e.clientX>=box.left && e.clientX<=box.right && e.clientY>=box.top && e.clientY<=box.bottom;
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,button:e.button,phase:actions.phase(),
-      divisor:onMeter?box.width-4:undefined};
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,button:e.button,phase:actions.phase()};
   };
   function move(e){
     if(!drag||drag.id!==e.pointerId||drag.phase!==actions.phase())return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-    if(!drag.moved && Math.hypot(dx,dy)<(drag.divisor?1:e.pointerType==='touch'?6:3))return;
+    if(!drag.moved && Math.hypot(dx,dy)<(e.pointerType==='touch'?6:3))return;
     drag.moved=true;drag.x=e.clientX;drag.y=e.clientY;
     if(roaming()){
       const gain=e.pointerType==="touch"? .00535:.00365;
       actions.look(dx*gain,dy*gain);
-    }else if(dx||dy)actions.pan(dx,dy,drag.divisor);
+    }else if(dx||dy)actions.pan(dx,dy);
   }
   canvas.onpointermove=move;
   canvas.onpointerup=e=>{
@@ -100,7 +97,7 @@ function cameraControls(canvas,actions){
       const used=actions.tap(e.clientX,e.clientY,false);
       if(!used&&roaming()&&e.pointerType==="mouse")lock();
     }
-    else actions.release();
+
   };
   canvas.onlostpointercapture=canvas.onpointercancel=e=>{
     if(drag?.id===e.pointerId)release();
@@ -113,27 +110,18 @@ function cameraControls(canvas,actions){
     if(held.has(e.code)){e.preventDefault();keys.add(e.code);return;}
     if(e.repeat)return;
     if(roaming()){
-      if(e.code==="Space"){e.preventDefault();actions.jump();return;}
+      if(e.code==="Space"){e.preventDefault();if(actions.phase()==="playing")actions.shoot();else actions.jump();return;}
       if(e.code==="KeyL"){lock();return;}
       if(["Enter","KeyF","KeyE"].includes(e.code)){e.preventDefault();actions.interact();return;}
-      if(e.code==="Escape"){unlock();return;}
+      if(e.code==="Escape"){unlock();actions.lower();return;}
     }
-    switch(e.code){
-      case 'Enter':case 'Space':e.preventDefault();actions.shoot();break;
-
-      case 'KeyR':case 'Backspace':e.preventDefault();actions.undo();break;
-      case 'Escape':actions.lower();break;
-    }
+    if(e.code==="KeyR"||e.code==="Backspace"){e.preventDefault();actions.undo();}
   });
-  window.addEventListener('keyup',e=>{
-    if(keys.delete(e.code)&&!keys.size)actions.release();
-  });
-
+  window.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
   const down=(a,b)=>Number(keys.has(a)||keys.has(b));
   return {clear,unlock,step(dt){
-    const x=down('KeyD','ArrowRight')-down('KeyA','ArrowLeft');
     const y=down('KeyS','ArrowDown')-down('KeyW','ArrowUp');
     if(roaming()){
       const spin=Number(keys.has("ArrowRight"))-Number(keys.has("ArrowLeft"));
@@ -142,9 +130,6 @@ function cameraControls(canvas,actions){
       actions.walk(dt,strafe+stickX,-y-stickZ,down("ShiftLeft","ShiftRight"));
       return;
     }
-    if(x||y){
-      const delta=.31*Math.min(innerWidth,innerHeight)*dt;
-      actions.pan(x*delta,y*delta);
-    }
+    
   }};
 }

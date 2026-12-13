@@ -100,7 +100,7 @@ function makeCourtyard(scene,renderer) {
     plane.rotation.x=-pi/2;plane.position.set(x,y+.005,z);parent.add(plane);
     return plane;
   }
-  // The two landings are permanent. Every step between them belongs to the exposure.
+  // The island and the entrance hall stay in place throughout play.
   block(stone,limestone,0,-3.56,0,4.77,8.45,4.42);
   block(stone,coal,0,.711,0,4.87,.12,4.48);
   block(stone,stoneWhite,0,.84,0,4.86,.138,4.47);
@@ -113,17 +113,6 @@ function makeCourtyard(scene,renderer) {
   block(stone,stoneWhite,0,1.515,14.44,24,.14,12.18);
   for(const x of [-.79,.79])block(stone,coal,x,1.588,9.18,.045,.006,1.65);
   const entry=1.585, end=2.12, front=8.37;
-  const treads=[],railMarks=[];
-  for(let i=0;i<9;i++){
-    const step=new T.Group();
-    plate.add(step);treads.push(step);
-    const height=entry-(entry-landing)*i/8, depth=(front-end)/9;
-    const z=front-depth*(i+.5);
-    railMarks.push(V(0,height,z));
-    block(step,i===2?blue:i===5?yellow:i===7?red:stoneWhite,0,height-.077,z,1.82,.154,depth-.012);
-    block(step,coal,0,height-.202,z,1.68,.102,depth+.004);
-    for(const x of [-.79,.79])block(step,coal,x,height+.002,z,.052,.005,depth-.012);
-  }
   const podium=1.12;
   block(plate,limestone,0,.955,0,4.10,.1,1.43);
   block(plate,coal,0,1.016,0,4.02,.028,1.33);
@@ -135,19 +124,11 @@ function makeCourtyard(scene,renderer) {
   // Homotheties around the pinhole conserve the entire silhouette, even the bevels.
   // Keep the elevated red ear behind the rear aisle, clear of the player's head.
   const depths=[1.82,.736,1.19,.865,1.02];
-  const stepDepths=[1,.905,.94,.985,1.04,.83,.88,.96,1];
-  const railEye=V(0,stand.y,Math.hypot(stand.x,stand.z));
   function arrange(t){
     rabbit.children.forEach((part,i)=>{
       const scale=T.MathUtils.lerp(depths[i],1,t);
       part.position.lerpVectors(stand,center,scale);
       part.scale.setScalar(scale);
-    });
-    // The displaced stairs can look continuous in the photo but cannot yet be walked on.
-    treads.forEach((step,i)=>{
-      const scale=T.MathUtils.lerp(stepDepths[i],1,t);
-      step.position.copy(railEye).multiplyScalar(1-scale);
-      step.scale.setScalar(scale);
     });
     contact.material.opacity=.25+.51*t;
     relight();
@@ -283,34 +264,15 @@ function makeCourtyard(scene,renderer) {
   wall(yellow,-11.78,5.23,15.78,.08,2.98,3.43);
   wall(red,-11.78,2.62,11.75,.08,1.95,4.39);
   wall(coal,-11.75,6.77,15.78,.15,.13,3.53);
-  // A gallery camera on a lacquered pedestal. Its rear glass shows the proof.
-  const stationStart=stone.children.length;
-  const station={x:-1.00,z:railEye.z};
-  const {x:cx,z:cz}=station;
-  wall(yellow,cx,entry+.01,cz,1.81,.017,1.82);
-  wall(coal,cx,entry+.065,cz,.82,.13,.69);
-  wall(stoneWhite,cx,entry+.58,cz,.47,1.01,.42);
-  wall(coal,cx,entry+1.055,cz,.88,.1,.65);
-  wall(red,cx,entry+1.385,cz,.85,.58,.60);
-  wall(coal,cx,entry+1.385,cz+.315,.76,.51,.07);
-  wall(coal,cx,entry+1.40,cz-.43,.47,.45,.32);
-  wall(yellow,cx-.215,entry+1.739,cz,.23,.11,.29);
-  wall(blue,cx+.18,entry+1.78,cz,.27,.20,.35);
-  stain(stone,cx,entry+.015,cz,1.89,1.32,.74);
-  const equipment=stone.children.slice(stationStart);
-  function loadProof(canvas){
-    const map=new T.CanvasTexture(canvas);
-    map.colorSpace=T.SRGBColorSpace;
-    const glass=new T.Mesh(new T.PlaneGeometry(.44,.44),new T.MeshBasicMaterial({map}));
-    glass.position.set(cx,entry+1.385,cz+.352);
-    stone.add(glass);
-    equipment.push(glass);
+  // Four floor brackets are a perspective clue, not a camera trigger.
+  const sightZ=Math.hypot(stand.x,stand.z);
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+    wall(coal,sx*.48,entry+.017,sightZ+sz*.77,.56,.012,.061);
+    wall(coal,sx*.73,entry+.017,sightZ+sz*.50,.061,.012,.56);
   }
-  function reveal(visible,usingCamera){
-    treads.forEach(step=>step.visible=visible);
-    equipment.forEach(part=>part.visible=!usingCamera);
-    relight();
-  }
+  for(const [i,m] of [red,yellow,blue].entries())
+    wall(m,(i-1)*.29,entry+.018,sightZ,.284,.012,.31);
+
   // Each pair is the same seam on two sculpture fragments. Their positions
   // coincide in the photograph only when the entrance pupil is in register.
   function measure(eye){
@@ -335,14 +297,13 @@ function makeCourtyard(scene,renderer) {
       return {dx:screen.x-base.x,dy:screen.y-base.y,
         inside:Math.abs(screen.x)<.99&&Math.abs(screen.y)<.99&&Math.abs(screen.z)<1};
     });
-    const rails=treads.map((mesh,i)=>{
-      const mark=railMarks[i],a=project(mesh,mark);
-      const b=project(mesh,mark.clone().add(V(.79,0,0)));
-      return {x:a.x,y:a.y,width:Math.abs(a.x-b.x)};
-    });
-    return {rails,pieces,error,registered:error<.009&&pieces.every(p=>p.inside)};
+    const centerOfFrame=target.clone().project(eye);
+    const framed=Math.abs(centerOfFrame.x)<.32&&Math.abs(centerOfFrame.y)<.32&&pieces.every(p=>p.inside);
+    // Parallax has a small tolerance so a player can stop on the mark
+    // with a keyboard or a thumbstick without snapping the camera.
+    return {error,framed,registered:framed&&error<.05&&eye.position.distanceTo(stand)<1.13};
   }
-  return {stand,target,angle,point,solids,station,loadProof,reveal,impression,arrange,
+  return {stand,target,angle,point,solids,impression,arrange,
     measure,materials,relight,landing,front,end,entry,stone,rabbit,bounds,block,sun,
     paint:{white:stoneWhite,stone:limestone,black:coal,blue,red,yellow}};
 }

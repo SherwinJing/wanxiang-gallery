@@ -20,11 +20,14 @@
 </head>
 <body data-phase="waiting">
   <main id="studio">
-    <canvas id="world" tabindex="0" aria-label="WASD to move, Space to jump, drag to look. Use E near the camera. Escape lowers the viewfinder."></canvas>
+    <canvas id="world" tabindex="0" aria-label="WASD to move, Space to jump, drag to look. Press E anywhere to raise the camera, aim and press E again. R removes the last print."></canvas>
     <div class="shade"></div>
     <header>
       <div class="chapter"><i>IV</i><span>Parallax</span></div>
       <nav>
+      <button id="undo" aria-label="Undo last print" title="Undo last print (R)" hidden>
+        <svg viewBox="0 0 28 28"><path d="M3 13l7-7m-7 7 7 7M4 13h11q9 0 9 9"/></svg>
+      </button>
         <button id="reset" aria-label="Restart" title="Restart"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4.7 9A8 8 0 1 1 5 16"/></svg></button>
         <button id="lock" aria-label="Toggle mouse look" title="Mouse look (L)"><svg viewBox="0 0 24 24"><rect x="5.5" y="2.5" width="13" height="19" rx="6"/><path d="M12 3v7m-6 0h12"/></svg></button>
         <button id="audio" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z"/><path class="on" d="M16 8Q20 12 16 16M19 5Q26 12 19 19"/><path class="off" d="m16 10 5 5m0-5-5 5"/></svg></button>
@@ -38,12 +41,9 @@
         <svg viewBox="0 0 28 28"><path d="M4 24h20M14 19V4m-7 7 7-7 7 7"/></svg>
         <kbd>SPACE</kbd>
       </button>
-      <button id="raise" class="side" title="Use camera (E)" aria-label="Use camera">
+      <button id="raise" class="side" title="Raise camera (E)" aria-label="Use camera">
         <svg viewBox="0 0 28 28"><path d="M3 8h6l2-3h6l2 3h6v15H3Z"/><circle cx="14" cy="15" r="4.7"/></svg>
         <kbd>E</kbd>
-      </button>
-      <button id="bearing" class="side" title="Face the camera (E)" aria-label="Face the camera">
-        <svg viewBox="0 0 24 24"><path d="m4 18 8-14 8 14-8-4Z"/></svg>
       </button>
     </div>
     <div id="finder" aria-hidden="true">
@@ -61,9 +61,7 @@
       <button class="side" id="lower" title="Lower camera (Esc)" aria-label="Lower camera">
         <svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg>
       </button>
-      <button class="side" id="undo" aria-label="Retake photograph" title="Retake photograph (R)" hidden>
-        <svg viewBox="0 0 28 28"><path d="M3 13l7-7m-7 7 7 7M4 13h11q9 0 9 9"/></svg>
-      </button>
+
       <button id="shutter" aria-label="Photograph" title="Photograph (Space)">
         <span>
           <svg id="shoot-icon" viewBox="0 0 28 28"><path d="M3 8h6l2-3h6l2 3h6v15H3Z"/><circle cx="14" cy="15" r="4.7"/></svg>

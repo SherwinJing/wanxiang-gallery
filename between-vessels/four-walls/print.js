@@ -34,12 +34,17 @@ function makePrints(renderer,scene,camera,room) {
     figure.traverse(m=>m.geometry?.dispose());
     room.relight();
   }
-  function take(side){
+  function lens(side){
     const eye=camera.clone();
     const {clientWidth:w,clientHeight:h}=renderer.domElement;
     eye.setViewOffset(w,h,(w-side)/2,(h-side)/2,side,side);
+    eye.updateMatrixWorld();
+    return eye;
+  }
+  function take(side){
+    const eye=lens(side);
     develop(exposure,1024,scene,eye);
-    return {canvas:exposure, ...room.measure(eye)};
+    return {canvas:exposure, eye, ...room.measure(eye)};
   }
   function save(){
     const canvas=document.createElement("canvas");
@@ -70,5 +75,5 @@ function makePrints(renderer,scene,camera,room) {
       setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     },"image/png");
   }
-  return {reference,take,save};
+  return {reference,lens,take,save};
 }
