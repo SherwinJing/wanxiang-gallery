@@ -2,15 +2,61 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>万相回旋 · 从红画室开始</title>
-  <link rel="icon" href="data:,">
-  <script>
-    const entry = location.protocol === "file:" ? "./red-studio/index.html" : "./red-studio/";
-    location.replace(entry + location.search + location.hash);
-  </script>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ac2315">
+  <title>CATCH THAT RABBIT</title>
+  <meta name="description" content="从红画室的金鱼缸出发，跟着蓝兔穿过四间画室。">
+  <link rel="icon" href="rabbit.svg">
+  <link rel="stylesheet" href="title.css">
 </head>
 <body>
-  <noscript>请启用 JavaScript 后打开<a href="./red-studio/index.html">红画室</a>。</noscript>
+  <main>
+    <picture>
+      <source media="(max-aspect-ratio: 1/1)" srcset="studio-portrait.webp">
+      <img src="studio.webp" alt="" fetchpriority="high">
+    </picture>
+    <section aria-label="游戏首页">
+      <h1 lang="en">CATCH
+        <em><span>THAT</span></em>
+        RABBIT</h1>
+      <div class="actions">
+        <a id="start" href="red-studio/index.html">开始游戏
+          <svg viewBox="0 0 32 20" aria-hidden="true"><path d="M2 10h27M20 2l9 8-9 8"/></svg>
+        </a>
+        <button id="help" aria-haspopup="dialog" aria-controls="guide">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>
+          玩法说明
+        </button>
+      </div>
+    </section>
+  </main>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <form method="dialog">
+      <h2 id="guide-title">玩法说明</h2>
+      <button aria-label="关闭玩法说明" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg>
+      </button>
+    </form>
+    <p>拖动画面环顾四周。用方向键、WASD 或屏幕上的方向控件移动。</p>
+    <ol>
+      <li><strong>红画室</strong>点击金鱼缸，或按空格观察水面，找出兔耳的倒影。</li>
+      <li><strong>万相回旋</strong>按住前进，跟着蓝兔绕过展台，奔向漩涡。</li>
+      <li><strong>瓶与瓶之间</strong>跳上陶盘，翻转重力，收齐两枚陶印。键盘用空格跳跃，Q 翻转，E 定住平台。</li>
+      <li><strong>四墙成画</strong>点击兔子或按空格，让兔群分裂，直到四面墙拼成一幅画。</li>
+    </ol>
+  </dialog>
+  <noscript>请启用 JavaScript 后开始游戏。</noscript>
+  <script>
+    const start = document.getElementById("start");
+    const guide = document.getElementById("guide");
+    const entry = location.protocol === "file:" ? "red-studio/index.html" : "red-studio/";
+    start.href = entry + location.search + location.hash;
+    document.getElementById("help").onclick = () => guide.showModal();
+    document.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.repeat && event.target === document.body && !guide.open) {
+        start.click();
+      }
+    });
+  </script>
 </body>
 </html>

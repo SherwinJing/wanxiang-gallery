@@ -6,6 +6,8 @@
   const camera = new THREE.PerspectiveCamera(50, 1, .025, 120);
   const canvas = renderer.domElement;
   const $ = id => document.getElementById(id);
+  const ending = $("ending");
+  if (location.protocol !== "file:") $("home").href = "../../";
   canvas.tabIndex = 0;
   canvas.setAttribute("aria-label", "点击兔子或按空格分裂，拖动环视，方向键移动");
   document.body.prepend(canvas);
@@ -20,14 +22,15 @@
   function state(next) {
     phase = document.body.dataset.phase = next;
     document.body.dataset.rabbits = 4 ** level;
-    $("replay").hidden = next !== "complete";
+    $("replay").hidden = $("show-ending").hidden = true;
     canvas.style.cursor = next === "playing" ? "pointer" : "grab";
   }
 
   function resize() {
+    const {clientWidth:width, clientHeight:height} = canvas;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-    renderer.setSize(innerWidth, innerHeight);
-    camera.aspect = innerWidth / Math.max(innerHeight, 1);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / Math.max(height, 1);
     camera.updateProjectionMatrix();
   }
   window.addEventListener("resize", resize);
@@ -91,6 +94,8 @@
     else if (finish === 1) {
       window.CeramicSound.play("win");
       state("complete");
+      // Leave a beat for the assembled picture before opening its gallery label.
+      setTimeout(showEnding, quiet ? 700 : 1600);
     }
   }
 
@@ -176,7 +181,7 @@
     pad.firstElementChild.style.transform = "";
   };
   window.addEventListener("keydown", e => {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLButtonElement) return;
+    if (ending.open || e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLButtonElement) return;
     if (e.code === "Space" || e.code === "Enter") {
       e.preventDefault();
       if (!e.repeat) split();
@@ -184,13 +189,34 @@
   });
   window.addEventListener("keyup", e => keys.delete(e.code));
   window.addEventListener("blur", () => { keys.clear(); drag = null; });
-  $("replay").onclick = () => {
-    canvas.focus();
+  function showEnding() {
+    if (phase !== "complete" || ending.open) return;
+    keys.clear();
+    drag = null;
+    manual = false;
+    if (stickId != null && pad.hasPointerCapture(stickId)) pad.releasePointerCapture(stickId);
+    stick.set(0,0);
+    ending.showModal();
+    resize();
+  }
+  function replay() {
+    if (ending.open) ending.close();
     level = 0;
     manual = false;
     setAssembly(0);
     state("playing");
+    canvas.focus();
+  }
+  ending.onclose = () => {
+    resize();
+    if (phase === "complete") {
+      $("replay").hidden = $("show-ending").hidden = false;
+      canvas.focus();
+    }
   };
+  $("view-art").onclick = () => ending.close();
+  $("show-ending").onclick = showEnding;
+  $("play-again").onclick = $("replay").onclick = replay;
 
   function setMuted(value) {
     if (muted !== value) window.CeramicSound.toggle();

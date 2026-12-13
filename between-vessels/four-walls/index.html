@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>四墙成画</title>
-  <link rel="icon" href="data:,">
+  <title>CATCH THAT RABBIT · 四墙成画</title>
+  <link rel="icon" href="../../rabbit.svg">
+  <link rel="stylesheet" href="ending.css">
   <style>
     body { margin:0; overflow:hidden; background:#fffaf3; }
     canvas { display:block; touch-action:none; cursor:grab; outline:none; }
@@ -34,6 +35,9 @@
 </head>
 <body data-phase="waiting">
   <nav>
+    <button id="show-ending" aria-label="打开通关界面" aria-haspopup="dialog" hidden>
+      <svg viewBox="0 0 24 24"><path d="M4 22V3c5-4 10 4 16 0v11c-6 4-11-4-16 0"/></svg>
+    </button>
     <button id="replay" aria-label="重玩四墙成画" hidden>
       <svg viewBox="0 0 24 24"><path d="M4 4v6h6 M5 9a8 8 0 1 1 1 8"/></svg>
     </button>
@@ -47,5 +51,34 @@
     </button>
   </nav>
   <div id="stick"><div></div></div>
+  <dialog id="ending" aria-labelledby="end-title" aria-describedby="end-caption">
+    <div class="label">
+      <svg class="hare" viewBox="0 0 118 92" aria-hidden="true">
+        <path fill="#fffaf1" d="M5 39h12V4h14v26h6V10h13v36h10V35h39v13h14v14h-8v24H5V74h19V60H5z"/>
+        <path fill="#cd2c1c" d="M17 4h14v26H17zM37 10h13v20H37z"/>
+        <path fill="#184187" d="M60 46h39v40H60z"/>
+        <path fill="#ffcc15" d="M99 48h14v14H99zM24 60h15v14H24z"/>
+        <path d="M5 39h45m-19-9h6m-13 30h26m-11 0v26m11-40v40M24 74h15"/>
+        <path fill="currentColor" stroke="none" d="M13 46h6v6h-6z"/>
+      </svg>
+      <p lang="en" class="name">CATCH THAT RABBIT</p>
+      <h1 id="end-title" aria-label="游戏通关"><span lang="en">THE <em>END</em></span></h1>
+      <p id="end-caption">4,096 只兔子，藏进了同一幅画。</p>
+      <a id="home" href="../../index.html" target="_top" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 2 12l7 7M2 12h20"/></svg>
+        返回首页
+      </a>
+      <div class="options">
+        <button id="view-art">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          欣赏画作
+        </button>
+        <button id="play-again">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M5 9a8 8 0 1 1 1 8"/></svg>
+          重玩本关
+        </button>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>

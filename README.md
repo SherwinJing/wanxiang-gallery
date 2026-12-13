@@ -1,8 +1,8 @@
-# 万相回旋
+# CATCH THAT RABBIT
 
-**[在线试玩四关 · 从红画室开始](https://sherwinjing.github.io/wanxiang-gallery/red-studio/)**
+**[进入游戏 · CATCH THAT RABBIT](https://sherwinjing.github.io/wanxiang-gallery/)**
 
-无需登录或安装。请用支持 WebGL 2 的浏览器打开。首次加载模型可能需要一分钟左右。进入红画室后，点击鱼缸或按空格观察水面。
+在标题页点「开始游戏」或按回车键进入红画室，也可先打开「玩法说明」查看四关提示。无需登录或安装。请用支持 WebGL 2 的浏览器打开。首次加载模型可能需要一分钟左右。进入红画室后，点击鱼缸或按空格观察水面。
 
 从[红画室](https://sherwinjing.github.io/wanxiang-gallery/red-studio/)的鱼缸潜入《万相回旋》。按住前进，跟着电光蓝兔绕厅跑。兔子跳开后，脚印才睁眼。它第一次回头后，地板逐渐变成镜面，圆点从脚边升起。
 
@@ -30,6 +30,8 @@
 
 收齐两枚陶印后，走进白色漩涡，穿过瓶颈进入[《四墙成画》](https://sherwinjing.github.io/wanxiang-gallery/between-vessels/four-walls/)。点一只几何兔，分裂就从它传向整群。也可以按空格。每轮一件家具飞到墙边。第六轮，4096 只兔子在玻璃架下拼成一幅画。
 
+通关后，点「返回首页」回到标题页，或点「重玩本关」再次挑战第四关。点「欣赏画作」可继续在展厅走动。右上角的小旗可以重新打开通关界面。
+
 ## 配乐
 
 红画室沿用[六八拍主题](./red-studio/源文件/追兔配乐.js)。进入《万相回旋》时，木琴和切分低音用 1.45 秒接过旋律。穿过花心时，用 1.95 秒换到《瓶与瓶之间》的陶铃和弦乐。穿过瓶口时，钢琴和拨弦用 1.7 秒接过旋律。背景音乐在首次操作后播放，静音选择随玩家进入下一间。
@@ -38,7 +40,7 @@
 
 ## 本地运行
 
-在仓库根目录运行下面的命令，用支持 WebGL 2 的浏览器打开[完整路线](http://localhost:8000/)或[单独进入展厅](http://localhost:8000/gallery.html)。离线试玩可直接打开 `red-studio/index.html`。
+在仓库根目录运行下面的命令，用支持 WebGL 2 的浏览器打开[完整路线](http://localhost:8000/)或[单独进入展厅](http://localhost:8000/gallery.html)。离线试玩可直接打开根目录的 `index.html`。
 
 ```sh
 python -m http.server 8000

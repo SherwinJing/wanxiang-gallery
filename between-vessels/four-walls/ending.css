@@ -1,0 +1,105 @@
+/* Keep the live painting in frame while making room for the gallery label. */
+:root { --label-width: 42vw; --label-height: 46dvh; --ink: #191b1c; }
+canvas { width: 100vw; height: 100vh; height: 100dvh; }
+body:has(#ending[open]) canvas { width: calc(100vw - var(--label-width)); }
+body:has(#ending[open]) nav { display: none; }
+#ending {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: var(--label-width);
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  color: var(--ink);
+  background: #fff9ed;
+  border: 0;
+  border-left: 5px solid var(--ink);
+  font: 16px "PingFang SC", "Microsoft YaHei", sans-serif;
+  text-align: center;
+  overscroll-behavior: contain;
+}
+#ending::backdrop { background: transparent; }
+#ending .label {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: max(14px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+#ending .hare {
+  width: min(9vw, 14vh, 152px);
+  height: auto;
+  stroke-width: 3.6;
+  margin-bottom: min(3vh, 30px);
+}
+#ending :is(h1,p) { margin: 0; }
+#ending .name { font: 600 clamp(10px, .85vw, 15px) Arial, sans-serif; letter-spacing: .25em; }
+#ending h1 {
+  font: 400 min(7.3vw, 13vh)/1.08 Georgia, "Times New Roman", serif;
+  letter-spacing: -.038em;
+  word-spacing: .055em;
+  margin: .19em 0;
+  white-space: nowrap;
+}
+#end-caption { font-size: clamp(14px, 1.14vw, 20px); letter-spacing: .04em; }
+#ending :is(button,a) {
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55em;
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+#ending :is(button,a):focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+#ending #home {
+  margin: min(6vh,60px) 0 min(2vh,22px);
+  padding: 0 2em;
+  height: clamp(46px,7.2vh,68px);
+  background: #174084;
+  color: white;
+  font-weight: 600;
+  font-size: clamp(16px, 1.25vw, 22px);
+  letter-spacing: .12em;
+  gap: 1.15em;
+}
+#ending #home:hover { background: #b52a20; }
+#ending .options { display: flex; gap: min(3vw, 46px); }
+#ending button { font-size: clamp(14px, 1vw, 18px); }
+#ending button:hover { color: #b52a20; }
+#ending .options svg { width: 1.3em; height: 1.3em; }
+@media (max-aspect-ratio: 1/1) {
+  body:has(#ending[open]) canvas { width: 100vw; height: calc(100dvh - var(--label-height)); }
+  #ending {
+    inset: auto 0 0;
+    height: var(--label-height);
+    width: 100%;
+    border: 0;
+    border-top: 5px solid var(--ink);
+  }
+  #ending .label { padding-top: 10px; padding-bottom: max(6px,env(safe-area-inset-bottom)); }
+  #ending .hare { width: min(17vw,8vh); margin-bottom: 1vh; }
+  #ending h1 { font-size: min(15vw,8vh); }
+  #ending #home { margin: 3vh 0 1vh; height: clamp(44px,6vh,64px); }
+  #ending .options { gap: 9vw; }
+}
+@media (max-height: 600px) {
+  #ending .hare { display: none; }
+  #ending #home { margin: 4vh 0 1vh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #ending[open] .label { animation: arrive .55s ease-out; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+}
