@@ -1,111 +1,71 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>CATCH THAT RABBIT · 四墙成画</title>
+  <meta name="theme-color" content="#fff9eb">
+  <title>CATCH THAT RABBIT · IV. Parallax</title>
   <link rel="icon" href="../../rabbit.svg">
-  <link rel="stylesheet" href="ending.css">
-  <style>
-    body { margin:0; overflow:hidden; background:#fffaf3; }
-    canvas { display:block; touch-action:none; cursor:grab; outline:none; }
-    canvas:active { cursor:grabbing; }
-    nav { position:fixed; top:max(16px,env(safe-area-inset-top)); right:16px; display:flex; gap:7px; }
-    button { width:42px; height:42px; border:0; display:grid; place-items:center; color:#211f1b;
-      background:#fffaf1db; border-radius:2px; cursor:pointer; touch-action:manipulation; }
-    button:hover, button:focus-visible { background:#ffcf1f; }
-    button:focus-visible { outline:2px solid #201f1e; }
-    svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; }
-    [hidden], [data-phase="entering"] nav, [data-phase="waiting"] nav,
-    [aria-pressed="true"] .silent, [aria-pressed="false"] .sound { display:none; }
-    #stick { position:fixed; bottom:max(25px,env(safe-area-inset-bottom)); left:25px;
-      width:86px; height:86px; border:1px solid #211f1b55; border-radius:50%; touch-action:none; }
-    #stick div { margin:25px; width:36px; height:36px; border-radius:50%; background:#211f1b73; }
-  </style>
   <link rel="stylesheet" href="play.css">
+  <link rel="stylesheet" href="ending.css">
   <script defer src="../music.js"></script>
-  <script defer src="../sound.js"></script>
   <script defer src="three.min.js"></script>
-  <script defer src="room-assets.js"></script>
+  <script defer src="sculpture.js"></script>
   <script defer src="room.js"></script>
-  <script defer src="rabbit-assets.js"></script>
-  <script defer src="rabbits.js"></script>
-  <script defer src="routes.js"></script>
-  <script defer src="triptych.js"></script>
-  <script defer src="exhibits.js"></script>
   <script defer src="controls.js"></script>
+  <script defer src="print.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body data-phase="waiting">
-  <nav>
-    <button id="hint-btn" aria-label="查看线索" title="线索 (H)">
-      <svg viewBox="0 0 24 24"><path d="M9 16c0-3-4-4-4-8a7 7 0 1 1 14 0c0 4-4 5-4 8zM9 19h6m-5 3h4"/></svg>
-    </button>
-    <button id="look" aria-label="切换鼠标自由环视" title="鼠标自由环视 (L)，Esc 退出" aria-pressed="false">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg>
-    </button>
-    <button id="show-ending" aria-label="打开通关界面" aria-haspopup="dialog" hidden>
-      <svg viewBox="0 0 24 24"><path d="M4 22V3c5-4 10 4 16 0v11c-6 4-11-4-16 0"/></svg>
-    </button>
-    <button id="replay" aria-label="重玩四墙成画" hidden>
-      <svg viewBox="0 0 24 24"><path d="M4 4v6h6 M5 9a8 8 0 1 1 1 8"/></svg>
-    </button>
-    <button id="audio" aria-label="声音" aria-pressed="true">
-      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/>
-        <path class="sound" d="M16 8q4 4 0 8m3-11q7 7 0 14"/>
-        <path class="silent" d="m16 10 5 5m0-5-5 5"/></svg>
-    </button>
-    <button id="expand" aria-label="切换全屏">
-      <svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
-    </button>
-  </nav>
-  <aside id="progress" aria-label="画作进度">
-    <svg viewBox="0 0 44 44" aria-hidden="true">
-      <path d="M12 1H43V11H12Z"/><path d="M1 32H12V43H1Z"/><path d="M36 37H43V43H36Z"/>
-      <path d="M12 11H43V21H12Z"/><path d="M1 1H12V32H1ZM12 32H36V43H12Z"/><path d="M12 21H43V32H12Z"/>
-      <rect x="1" y="1" width="42" height="42" fill="none" stroke="#141416" stroke-width="2"/>
-    </svg>
-    <div><b>四墙成画</b><span id="pieces">0 / 6</span></div>
-  </aside>
-  <div id="aim" aria-hidden="true"></div>
-  <div id="feedback" role="status" hidden></div>
-  <div id="task">
-    <div class="caption"><b id="station"></b><span id="instruction" aria-live="polite"></span></div>
-    <button id="guide-walk" title="跟随蓝兔 (F)">
-      <svg viewBox="0 0 24 24"><path d="M3 3l18 8-8 2-2 8z"/></svg>
-      <span>带路</span>
-    </button>
-  </div>
-  <div id="keys">WASD 移动　拖动环视　点击互动　F 带路　H 线索</div>
-  <div id="stick"><div></div></div>
-  <dialog id="ending" aria-labelledby="end-title" aria-describedby="end-caption">
-    <div class="label">
-      <svg class="hare" viewBox="0 0 118 92" aria-hidden="true">
-        <path fill="#fffaf1" d="M5 39h12V4h14v26h6V10h13v36h10V35h39v13h14v14h-8v24H5V74h19V60H5z"/>
-        <path fill="#cd2c1c" d="M17 4h14v26H17zM37 10h13v20H37z"/>
-        <path fill="#184187" d="M60 46h39v40H60z"/>
-        <path fill="#ffcc15" d="M99 48h14v14H99zM24 60h15v14H24z"/>
-        <path d="M5 39h45m-19-9h6m-13 30h26m-11 0v26m11-40v40M24 74h15"/>
-        <path fill="currentColor" stroke="none" d="M13 46h6v6h-6z"/>
-      </svg>
-      <p lang="en" class="name">CATCH THAT RABBIT</p>
-      <h1 id="end-title" aria-label="游戏通关"><span lang="en">THE <em>END</em></span></h1>
-      <p id="end-caption">4,096 只兔子，藏进了同一幅画。</p>
-      <a id="home" href="../../index.html" target="_top" autofocus>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 2 12l7 7M2 12h20"/></svg>
-        返回首页
-      </a>
-      <div class="options">
-        <button id="view-art">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-          欣赏画作
-        </button>
-        <button id="play-again">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M5 9a8 8 0 1 1 1 8"/></svg>
-          重玩本关
-        </button>
-      </div>
+  <main id="studio">
+    <canvas id="world" tabindex="0" aria-label="Drag to line up the sculpture. Take a photograph, then place it across the gap."></canvas>
+    <div class="shade"></div>
+    <header>
+      <div class="chapter"><i>IV</i><span>Parallax</span></div>
+      <nav>
+        <button id="reset" aria-label="Restart" title="Restart"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4.7 9A8 8 0 1 1 5 16"/></svg></button>
+        <button id="audio" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z"/><path class="on" d="M16 8Q20 12 16 16M19 5Q26 12 19 19"/><path class="off" d="m16 10 5 5m0-5-5 5"/></svg></button>
+        <button id="expand" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+      </nav>
+    </header>
+    <div id="finder" aria-hidden="true">
+      <i></i><i></i><i></i><i></i>
+      <div class="sight"></div>
     </div>
-  </dialog>
+    <div id="rim" aria-hidden="true"></div>
+    <div id="paper" hidden><canvas id="exposure"></canvas></div>
+    <div id="light"></div>
+    <button id="reference" aria-label="Inspect the original photograph" aria-expanded="false">
+      <canvas id="proof"></canvas>
+      <span><i>N° 04</i><b></b></span>
+    </button>
+    <div id="meter" aria-hidden="true"><div class="cross"></div><div id="pilot"></div></div>
+    <div class="toolbar">
+      <button class="side" id="undo" aria-label="Rewind" title="Rewind (R)" hidden>
+        <svg viewBox="0 0 28 28"><path d="M3 13l7-7m-7 7 7 7M4 13h11q9 0 9 9"/></svg>
+      </button>
+      <button id="shutter" aria-label="Photograph" title="Photograph (Space)">
+        <span>
+          <svg id="shoot-icon" viewBox="0 0 28 28"><path d="M3 8h6l2-3h6l2 3h6v15H3Z"/><circle cx="14" cy="15" r="4.7"/></svg>
+          <svg id="stamp-icon" viewBox="0 0 28 28"><path d="M6 10V5h5m6 0h5v5m0 8v5h-5m-6 0H6v-5M14 9v10m-5-5h10"/></svg>
+          <svg id="step-icon" viewBox="0 0 28 28"><path d="m6 15 8-8 8 8M6 22l8-8 8 8"/></svg>
+          <svg id="back-icon" viewBox="0 0 28 28"><path d="M4 5v8h8m-7 0a9 9 0 1 1 2 8"/></svg>
+        </span>
+      </button>
+      <button id="turn" class="side" aria-label="Rotate print" title="Rotate (Q / E)" hidden>
+        <svg viewBox="0 0 28 28"><path d="M5 12a9 9 0 0 1 17-3m-7 0h7V2M7 15h10v10H7z"/></svg>
+      </button>
+    </div>
+    <section id="ending" aria-label="The End" hidden>
+      <small>Catch that rabbit</small>
+      <h1>THE END</h1>
+      <footer>
+        <a id="home" href="../../index.html" target="_top" aria-label="Home" title="Home"><svg viewBox="0 0 28 28"><path d="M3 13 14 4l11 9M6 11v13h6v-8h4v8h6V11"/></svg></a>
+        <button id="replay" aria-label="Replay" title="Replay"><svg viewBox="0 0 28 28"><path d="M4 5v8h8m-7 0a9 9 0 1 1 2 8"/></svg></button>
+        <button id="save" aria-label="Save a postcard" title="Save a postcard"><svg viewBox="0 0 28 28"><path d="M14 3v15m-6-6 6 6 6-6M5 18v6h18v-6"/></svg></button>
+      </footer>
+    </section>
+    <span id="status" role="status" aria-live="polite"></span>
+  </main>
 </body>
 </html>

@@ -307,7 +307,7 @@
     else window.roomMusic.prepare("walls");
     walls = document.createElement("iframe");
     walls.id = "four-walls";
-    walls.title = "四墙成画";
+    walls.title = "IV · Parallax";
     walls.inert = true;
     walls.allowFullscreen = true;
     walls.src = "four-walls/index.html?from=vessels";
@@ -324,7 +324,7 @@
     if (mode !== "won" || $("retry-walls")) return;
     const retry = document.createElement("button");
     retry.id = "retry-walls";
-    retry.setAttribute("aria-label", "重新载入四墙成画");
+    retry.setAttribute("aria-label", "Reload Parallax");
     retry.textContent = "↻";
     retry.onclick = () => {
       retry.remove();

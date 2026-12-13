@@ -1,242 +1,209 @@
-// Run after installing Playwright: node tests/walls.cjs [phone|desktop|controls]
-// Set CHROME_PATH to use a local Chromium build. No server or audio needed.
-const {chromium} = require("playwright");
-const assert = require("node:assert/strict");
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const base = "https://localhost/game/";
-const root = path.resolve(__dirname, "..");
-const folder = "between-vessels/four-walls/";
-const mode = process.argv[2] || "all";
-const wrap = (src, script="") => '<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{border:0;width:100%;height:100%}</style><script>'+script+'</script><iframe src="'+src+'"></iframe>';
-const boot = "onmessage=e=>{if(e.data==='walls:ready') e.source.postMessage({type:'walls:enter',quiet:true,muted:true},location.origin)}";
-async function serve(route) {
-  const url = route.request().url();
-  if (!url.startsWith(base)) return route.abort();
-  const file = new URL(url).pathname.slice(new URL(base).pathname.length);
-  const js = body=>route.fulfill({contentType:'application/javascript',body});
-  const html = body=>route.fulfill({contentType:'text/html;charset=utf-8',body});
-  if (file==='outer') return html(wrap('inner'));
-  if (file==='inner') return html(wrap(folder+'index.html?from=vessels',boot));
-  if (/(music|sound)\.js$/.test(file))
-    return js('window.roomMusic=window.CeramicSound={select(){},unlock(){},play(){},toggle(){},mute(){}}');
-  const full = path.resolve(root,file||'index.html');
-  if (!full.startsWith(root+path.sep)) return route.abort();
-  if (file === folder+'game.js') {
-    // Observe the actual rendered camera. No puzzle state or inputs are changed.
-    const code = await fs.readFile(full,'utf8');
-    return js(code.replace('canvas.tabIndex = 0;', 'window.cam=camera; window.gpu=renderer; canvas.tabIndex = 0;'));
-  }
+// Install Playwright and run node tests/walls.cjs. CHROME_PATH may select a local browser.
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+const path=require("node:path");
+const base="https://localhost/game/", folder="between-vessels/four-walls/";
+const root=path.resolve(__dirname,"..");
+const wrap=(src,script="")=>'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{border:0;width:100%;height:100%}</style><script>'+script+'</script><iframe src="'+src+'"></iframe>';
+const boot="onmessage=e=>{if(e.data==='walls:ready') e.source.postMessage({type:'walls:enter',quiet:true,muted:true},location.origin)}";
+async function serve(route){
+  const url=route.request().url();
+  if(!url.startsWith(base)||url.endsWith('.score.js'))return route.abort();
+  const file=new URL(url).pathname.slice('/game/'.length);
+  const html=body=>route.fulfill({contentType:'text/html;charset=utf-8',body});
+  if(file==='outer')return html(wrap('inner'));
+  if(file==='inner')return html(wrap(folder+'index.html?from=vessels',boot));
+  if(/(music|sound)\.js$/.test(file))
+    return route.fulfill({contentType:'application/javascript',body:'window.roomMusic=window.CeramicSound={select(){},unlock(){},play(){},toggle(){},mute(){}}'});
+  const full=path.resolve(root,file||'index.html');
+  if(!full.startsWith(root+path.sep))return route.abort();
   return route.fulfill({path:full});
 }
 
-async function check(browser,phone) {
-  const width=phone?390:960,height=phone?844:540;
+async function check(browser,phone){
+  const width=phone?390:1280, height=phone?844:760;
   const context=await browser.newContext({viewport:{width,height},isMobile:phone,hasTouch:phone,
-    reducedMotion:phone || mode==='controls'?'reduce':'no-preference'});
+    reducedMotion:phone?'reduce':'no-preference',acceptDownloads:true});
   const errors=[];
-  try {
+  try{
     await context.route('**/*',serve);
     const page=await context.newPage();
-    page.on('pageerror',e=>{console.log('ERROR',e.message.slice(0,200));errors.push(e.message)});
-    page.setDefaultTimeout(35000);
+    page.on('pageerror',e=>{console.error(e.message.slice(0,240));errors.push(e.message)});
+    page.setDefaultTimeout(25000);
     await page.goto(base+(phone?'outer':folder+'index.html'));
     const game=page.frames().find(f=>f.url().startsWith(base+folder));
-    const at=n=>game.waitForFunction(n=>document.body.dataset.phase==='playing' && +document.body.dataset.rabbits===n,n);
-    const camera=()=>game.evaluate(()=>({dir:cam.getWorldDirection(new THREE.Vector3()).toArray(),pos:cam.position.toArray()}));
-    const click=(x,y)=>phone?page.touchscreen.tap(x,y):page.mouse.click(x,y);
-    const shot=async label=>{if(process.env.WALL_SHOTS)await page.screenshot({path:path.join(process.env.WALL_SHOTS,(phone?'p-':'d-')+label+'.png')})};
-    await at(1);
-    const before=await camera();
-    await shot('start');
-    if (mode==='budget') {
-      await page.mouse.move(150,230); await page.mouse.down();
-      await page.mouse.move(535,190,{steps:3}); await page.mouse.up();
-      await page.waitForTimeout(1000);
-      const faces=await game.evaluate(()=>gpu.info.render.triangles);
-      console.log('Faces looking into east gallery',faces);
-      assert(faces<950000,'avoid millions of triangles on tiny distant dots');
-      return;
-    }
-    if (phone) {
-      // One thumb controls the stick while the other turns the camera.
-      const cdp=await context.newCDPSession(page);
-      const r=await game.locator('#stick').boundingBox();
-      const thumb={id:1,x:r.x+r.width/2,y:r.y+10};
-      const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
-      await touch('touchStart',[thumb]);
-      await touch('touchStart',[thumb,{id:2,x:150,y:380}]);
-      await touch('touchMove',[thumb,{id:2,x:240,y:400}]);
-      await page.waitForTimeout(350);
-      await touch('touchEnd',[]);
-      const moved=await camera();
-      assert(moved.pos[2]<before.pos[2] && moved.dir[0]>before.dir[0]+.1,'second finger should pan while walking');
-      await game.locator('#guide-walk').tap();
-      await game.waitForFunction(()=>document.body.dataset.guiding==='false');
-    }
-    if(!phone) {
-      await page.mouse.move(430,220); await page.mouse.down();
-      await page.mouse.move(530,290,{steps:3});await page.mouse.up();
-      await page.waitForTimeout(400);
-      const after=await camera();
-      console.log('Drag right/down',before.dir,after.dir);
-      await page.mouse.move(530,290);await page.mouse.down();
-      await page.mouse.move(430,220,{steps:3});await page.mouse.up();
-      await page.waitForTimeout(400);
-      await click(55,160);
-      await page.waitForTimeout(250);
-      const n=await game.locator('body').getAttribute('data-rabbits');
-      console.log('After clicking unoccupied wall:',n);
-      assert(after.dir[0]>before.dir[0] && after.dir[1]<before.dir[1],'drag right/down must look right/down');
-      assert.equal(n,'1','wall taps do not advance');
-      assert.deepEqual(after.pos,before.pos);
-      if(mode==='controls'){
-        await game.locator('#look').click();
-        await game.waitForFunction(()=>document.pointerLockElement===document.querySelector('canvas'),null,{timeout:6000});
-        await page.waitForTimeout(150);
-        const locked=await camera();
-        await page.mouse.move(745,115,{steps:4});
-        await page.waitForTimeout(250);
-        const turned=await camera();
-        assert(Math.abs(turned.dir[0]-locked.dir[0])>.01,'pointer lock must allow movement without dragging');
-        await page.keyboard.press("l");
-        await game.waitForFunction(()=>!document.pointerLockElement);
-        await page.keyboard.press("f");
-        await page.waitForTimeout(250);
-        await page.mouse.move(450,240);await page.mouse.down();
-        await page.mouse.move(463,253);await page.mouse.up();
-        await page.waitForTimeout(250);
-        const aimed=await camera();
-        await page.keyboard.press("Space");
-        await at(4);
-        assert.deepEqual((await camera()).dir,aimed.dir,'first split must not reset the camera');
-        return;
+    const id=name=>game.locator('#'+name);
+    const phase=name=>game.locator('body[data-phase="'+name+'"]').waitFor({state:'attached'});
+    const press=name=>phone?id(name).tap():id(name).click();
+    const shot=async name=>{
+      if(process.env.WALL_SHOTS)await page.screenshot({path:path.join(process.env.WALL_SHOTS,(phone?"phone-":"desk-")+name+".png")});
+    };
+    const visibleUI=async()=>{
+      const viewport=page.viewportSize();
+      assert.doesNotMatch(await game.locator('body').innerText(),/[\u3400-\u9fff]/,'no Chinese text overlays');
+      for(const b of await game.locator('button:visible,a:visible').all()){
+        const r=await b.boundingBox();
+        assert(r&&r.x>=0&&r.y>=0&&r.x+r.width<=viewport.width+1&&r.y+r.height<=viewport.height+1,
+          'control outside viewport: '+await b.getAttribute('id'));
+      }
+    };
+    const settled=name=>id(name).evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))).then(()=>{}));
+    await phase('playing');
+    const shutter=await id('shutter').elementHandle();
+    const stage=async name=>{
+      await phase(name);
+      await id('shutter').waitFor({state:'visible'});
+      assert(await shutter.evaluate(node=>node===document.getElementById('shutter')),'shutter replaced in '+name);
+      await visibleUI();
+    };
+    await visibleUI();
+    await shot("initial");
+    if(phone){
+      for(const size of [{width:height,height:width},{width,height}]){
+        await page.setViewportSize(size);
+        await game.waitForFunction(({width,height})=>Math.abs(innerWidth-width)<=1 && Math.abs(innerHeight-height)<=1,size);
+        await stage('playing');
+        if(size.width>size.height)await shot('landscape');
       }
     }
-    await click(width/2,height/2);
-    await at(4);
-    await page.keyboard.press("Space");
-    await page.waitForTimeout(300);
-    assert.equal(await game.locator('body').getAttribute('data-rabbits'),'4','blind Space cannot solve a distant puzzle');
-    const button=id=>game.locator('#'+id);
-    const press=id=>phone?button(id).tap():button(id).click();
-    const settle=()=>game.evaluate(()=>new Promise(resolve=>
-      requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
-    if(!phone) {
-      // Movement must stop when a key is released, even without a subsequent mouse event.
-      for(const key of ['w','a','d','s']) {
-        const {pos}=await camera();
-        await page.keyboard.down(key);
-        try {
-          await game.waitForFunction(([x,,z])=>Math.hypot(cam.position.x-x,cam.position.z-z)>.05,pos);
-        } finally { await page.keyboard.up(key); }
-        await settle();
-        const stopped=await camera();
-        await settle();
-        assert.deepEqual((await camera()).pos,stopped.pos,key+' keyup must stop walking');
+    await press('reference');
+    await game.locator('#reference[aria-expanded="true"]').waitFor();
+    await settled('reference');
+    await shot('reference');
+    await press('reference');
+    await game.locator('#reference[aria-expanded="false"]').waitFor();
+    await settled('reference');
+    // Any viewpoint can be photographed. Stamping a misaligned exposure is recoverable.
+    await press('shutter');
+    await stage('placing');
+    await id('paper').waitFor({state:'visible'});
+    await press('shutter');
+    await stage('misprint');
+    assert(!await id('ending').isVisible(),'a misprint cannot finish the game');
+    await shot('misprint');
+    assert.equal(await id('shutter').getAttribute('aria-label'),'Rewind');
+    await press('shutter');
+    await stage('playing');
+    // Steer using only the visible split-image alignment gauge, without accessing game state.
+    const read=()=>game.evaluate(()=>{
+      const rect=document.querySelector('#meter').getBoundingClientRect();
+      const dot=document.querySelector('#pilot').getBoundingClientRect();
+      return [(dot.left+dot.width/2-rect.left)/rect.width-.5,(dot.top+dot.height/2-rect.top)/rect.height-.5];
+    });
+    const cdp=phone?await context.newCDPSession(page):null;
+    const drag=async(dx,dy)=>{
+      const x=width*.5,y=height*.46;
+      if(!phone){
+        await page.mouse.move(x,y);await page.mouse.down();
+        await page.mouse.move(x+dx,y+dy,{steps:5});await page.mouse.up();
+      }else{
+        const event=(type,touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+        await event("touchStart",[{x,y}]);
+        await event("touchMove",[{x:x+dx,y:y+dy}]);
+        await event("touchEnd",[]);
       }
+      await page.waitForTimeout(420);
+    };
+    const before=await read();
+    assert(Math.hypot(...before)>.09,'start away from solution');
+    const side=Math.min(width,height);
+    const center=async()=>{
+      await id('meter').waitFor({state:'visible'});
+      for(let n=0;n<6;n++){
+        const [x,y]=await read();
+        // A sub-threshold drag is a tap, and would activate the shutter.
+        if(Math.hypot(x,y)*side<(phone?7:4))break;
+        await drag(-x*side,-y*side);
+      }
+    };
+    const locked=name=>game.locator('body[data-phase="'+name+'"][data-focus="locked"]').waitFor({state:'attached'});
+    await center();
+    await locked('playing');
+    await shot("aligned");
+    if(phone)await press("shutter");else await page.keyboard.press('Space');
+    await stage('placing');
+    await id('paper').waitFor({state:'visible'});
+    await shot('placing');
+    if(phone){
+      await page.setViewportSize({width:height,height:width});
+      await game.waitForFunction(()=>innerWidth>innerHeight);
+      await stage('placing');
+      await page.setViewportSize({width,height});
+      await game.waitForFunction(()=>innerWidth<innerHeight);
+      await stage('placing');
+      await center();
+    }else{
+      const rect=await id('meter').boundingBox(),dot=await id('pilot').boundingBox();
+      await page.mouse.move(dot.x+dot.width/2,dot.y+dot.height/2);
+      await page.mouse.down();
+      await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2,{steps:4});
+      await page.mouse.up();
+      assert(Math.hypot(...await read())<.001,'meter drag should align the print');
     }
-    async function approach(n,label) {
-      await at(n);
-      assert(!await button('ending').isVisible(),'ending appeared before the last puzzle');
-      await press('guide-walk');
-      await game.waitForFunction(()=>document.body.dataset.guiding==='false');
-      await settle();
-      await shot(label);
+    assert.notEqual(await game.locator('body').getAttribute('data-focus'),'locked','rotated print cannot lock');
+    if(!phone){
+      // The photo is centered but still sideways. Actual registration must fail.
+      await press('shutter');
+      await stage('misprint');
+      await press('shutter');
+      await stage('placing');
     }
-    async function directions(count) {
-      await press('hint-btn');
-      await button('feedback').waitFor({state:'visible'});
-      const hint=await button('feedback').innerText();
-      const names=hint.match(/[左中右]/g)||[];
-      assert.equal(names.length,count,'unexpected hint: '+hint);
-      return names.map(name=>'左中右'.indexOf(name));
+    await press('turn');
+    await locked('placing');
+    await game.waitForFunction(()=>document.getElementById("paper").style.transform.includes("rotate(0deg)"));
+    await shot('print-aligned');
+    await press('shutter');
+    await stage('crossing');
+    assert(!await id('ending').isVisible(),'the bridge must be crossed first');
+    await shot('crossing');
+    if(!phone){
+      await drag(0,-height*.36);
+      await shot('bridge');
+      await page.keyboard.down('w');
+      await page.waitForTimeout(650);
+      await page.keyboard.up('w');
+      await shot('approach');
+      await page.keyboard.press('r');
+      await stage('placing');
+      await locked('placing');
+      await page.keyboard.press('Space');
+      await stage('crossing');
     }
-    async function choose(station,i) {
-      // Project a real target onto the canvas and exercise the pointer hit test.
-      const name=station+'-'+i;
-      const [x,y,z]=await game.evaluate(name=>{
-        const mesh=scene.getObjectByName(name);
-        if(!mesh)throw Error('missing mesh '+name);
-        const p=mesh.getWorldPosition(new THREE.Vector3()).project(cam);
-        const r=document.querySelector('canvas').getBoundingClientRect();
-        return [r.left+(p.x+1)*r.width/2,r.top+(1-p.y)*r.height/2,p.z];
-      },name);
-      assert(x>0 && x<width && y>0 && y<height && Math.abs(z)<=1,name+' must be in view');
-      await click(x,y);
-    }
-    await approach(4,'blue');
-    const [odd]=await directions(1);
-    await choose('blue',(odd+1)%3);
-    await settle();
-    assert.equal(await game.locator('body').getAttribute('data-rabbits'),'4','wrong rabbit cannot advance');
-    assert.equal(await game.locator('body').getAttribute('data-phase'),'playing');
-    await shot('blue-retry');
-    await choose('blue',odd);
-    await approach(16,'gold');
-    const sizes=await directions(3);
-    assert.equal(new Set(sizes).size,3,'size order must include each rabbit once');
-    await choose('gold',sizes[2]);
-    assert.equal(await game.locator('body').getAttribute('data-rabbits'),'16');
-    for(const i of sizes)await choose('gold',i);
-    await approach(64,'red');
-    if (phone) {
-      for(const i of await directions(3))await choose('red',i);
-    } else {
-      // Read the illuminated stands as a player would, including repeated flashes.
-      const sequence=await game.evaluate(()=>new Promise((resolve,reject)=>{
-        let previous=-1,order=[],began=performance.now();
-        function read(){
-          const current=[0,1,2].findIndex(i=>scene.getObjectByName("lamp-"+i)?.material.color.getHex()===0xffc61c);
-          if(previous!==current && current>=0)order.push(current);
-          previous=current;
-          if(order.length===3 && current<0)resolve(order);
-          else if(performance.now()-began>22000)reject(Error("echoes missing: "+order));
-          else requestAnimationFrame(read);
-        }
-        read();
-      }));
-      await game.waitForFunction(()=>document.querySelector('#instruction').textContent.includes('0 / 3'));
-      for(const i of sequence)await choose('red',i);
-    }
-    await approach(256,'triptych');
-    for(const i of [0,1,1,2,2,2])await choose('tile',i);
-    await approach(1024,'ceiling');
-    await click(width/2,height/2);
-    await game.locator('body[data-phase="complete"][data-rabbits="4096"]').waitFor({state:'attached'});
-    await button('ending').waitFor({state:'visible'});
-    await shot('ending');
-    await press('view-art');
-    await button('ending').waitFor({state:'hidden'});
-    await button('show-ending').waitFor({state:'visible'});
-    await shot('art');
-    await press('show-ending');
-    await button('ending').waitFor({state:'visible'});
-    if(phone) {
-      // Going home must replace the entire nested game, not only the last iframe.
-      await press('home');
-      await page.waitForURL(base);
-      await page.locator('#start').waitFor({state:'visible'});
+    await press('shutter');
+    await phase('complete');
+    await id('ending').waitFor({state:'visible'});
+    await visibleUI();
+    await settled('ending');
+    await shot("finished");
+    const download=page.waitForEvent('download');
+    await press('save');
+    const print=await download;
+    assert.equal(await print.failure(),null);
+    assert.match(print.suggestedFilename(),/\.png$/);
+    if(process.env.WALL_SHOTS)await print.saveAs(path.join(process.env.WALL_SHOTS,(phone?'phone':'desk')+'-print.png'));
+    if(!phone){
+      await press('replay');await stage('playing');
+      assert(Math.hypot(...await read())>.09);
+      const old=await id('pilot').evaluate(node=>node.getBoundingClientRect().x);
+      await page.keyboard.down('ArrowRight');
+      try{
+        await game.waitForFunction(x=>document.getElementById('pilot').getBoundingClientRect().x!==x,old);
+      }finally{await page.keyboard.up('ArrowRight')}
+    }else{
+      await press('home');await page.waitForURL(base);
       assert.equal(page.frames().length,1);
-      await shot('home');
-    } else {
-      await press('play-again');
-      await at(1);
-      assert(!await button('ending').isVisible());
-      assert(!await button('show-ending').isVisible());
-      await shot('replay');
-      await click(width/2,height/2);
-      await at(4);
+      await page.locator('#start').waitFor();
     }
     assert.deepEqual(errors,[]);
+    console.log('PASS',phone?'nested phone':'desktop');
   }finally{await context.close()}
 }
+
 (async()=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined,
     args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--mute-audio']});
   try{
-    if(mode!=='phone')await check(browser,false);
-    if(mode==='all'||mode==='phone')await check(browser,true);
-    console.log('PASS',mode);
+    if(process.argv[2]!=='phone')await check(browser,false);
+    if(process.argv[2]!=='desktop')await check(browser,true);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
