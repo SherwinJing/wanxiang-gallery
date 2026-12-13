@@ -21,9 +21,8 @@
     #stick { position:fixed; bottom:max(25px,env(safe-area-inset-bottom)); left:25px;
       width:86px; height:86px; border:1px solid #211f1b55; border-radius:50%; touch-action:none; }
     #stick div { margin:25px; width:36px; height:36px; border-radius:50%; background:#211f1b73; }
-    @media (pointer:fine) { #stick { display:none; } }
-    body:not([data-phase="playing"]) #stick { display:none; }
   </style>
+  <link rel="stylesheet" href="play.css">
   <script defer src="../music.js"></script>
   <script defer src="../sound.js"></script>
   <script defer src="three.min.js"></script>
@@ -31,10 +30,20 @@
   <script defer src="room.js"></script>
   <script defer src="rabbit-assets.js"></script>
   <script defer src="rabbits.js"></script>
+  <script defer src="routes.js"></script>
+  <script defer src="triptych.js"></script>
+  <script defer src="exhibits.js"></script>
+  <script defer src="controls.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body data-phase="waiting">
   <nav>
+    <button id="hint-btn" aria-label="查看线索" title="线索 (H)">
+      <svg viewBox="0 0 24 24"><path d="M9 16c0-3-4-4-4-8a7 7 0 1 1 14 0c0 4-4 5-4 8zM9 19h6m-5 3h4"/></svg>
+    </button>
+    <button id="look" aria-label="切换鼠标自由环视" title="鼠标自由环视 (L)，Esc 退出" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg>
+    </button>
     <button id="show-ending" aria-label="打开通关界面" aria-haspopup="dialog" hidden>
       <svg viewBox="0 0 24 24"><path d="M4 22V3c5-4 10 4 16 0v11c-6 4-11-4-16 0"/></svg>
     </button>
@@ -50,6 +59,24 @@
       <svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
     </button>
   </nav>
+  <aside id="progress" aria-label="画作进度">
+    <svg viewBox="0 0 44 44" aria-hidden="true">
+      <path d="M12 1H43V11H12Z"/><path d="M1 32H12V43H1Z"/><path d="M36 37H43V43H36Z"/>
+      <path d="M12 11H43V21H12Z"/><path d="M1 1H12V32H1ZM12 32H36V43H12Z"/><path d="M12 21H43V32H12Z"/>
+      <rect x="1" y="1" width="42" height="42" fill="none" stroke="#141416" stroke-width="2"/>
+    </svg>
+    <div><b>四墙成画</b><span id="pieces">0 / 6</span></div>
+  </aside>
+  <div id="aim" aria-hidden="true"></div>
+  <div id="feedback" role="status" hidden></div>
+  <div id="task">
+    <div class="caption"><b id="station"></b><span id="instruction" aria-live="polite"></span></div>
+    <button id="guide-walk" title="跟随蓝兔 (F)">
+      <svg viewBox="0 0 24 24"><path d="M3 3l18 8-8 2-2 8z"/></svg>
+      <span>带路</span>
+    </button>
+  </div>
+  <div id="keys">WASD 移动　拖动环视　点击互动　F 带路　H 线索</div>
   <div id="stick"><div></div></div>
   <dialog id="ending" aria-labelledby="end-title" aria-describedby="end-caption">
     <div class="label">

@@ -38,20 +38,13 @@ function makeRabbits() {
   let active;
   const origin = new THREE.Vector2();
 
-  // Pick the projected centre nearest the tap, even when a distant rabbit is only a few pixels tall.
-  function pick(camera, x, y) {
-    const n = Math.sqrt(active.count);
-    let distance = Infinity;
-    for (let i = 0; i < active.count; i++) {
-      active.getMatrixAt(i, transform.matrix);
-      start.setFromMatrixPosition(transform.matrix).project(camera);
-      if (start.z > 1 || start.z < -1) continue;
-      const d = Math.hypot((start.x+1)*innerWidth/2-x, (1-start.y)*innerHeight/2-y);
-      if (d < distance) {
-        distance = d;
-        origin.set(i % n, Math.floor(i / n));
-      }
-    }
+  function sculpture() {
+    return new THREE.Mesh(batches[0].geometry, material);
+  }
+
+  function ripple(index) {
+    const edge = Math.sqrt(active.count)-1;
+    origin.set(edge * index / 2, edge / 2);
   }
 
   // One grid cell spawns four children. Its row and column are their common origin.
@@ -65,10 +58,10 @@ function makeRabbits() {
     const u = Math.abs(col + .5 - n / 2) / (n / 2);
     const v = row / (n - 1);
     const wave = Math.sin(t * 2.2 + u * 4 - v * 5 + side);
-    // Two banks fan into the air, leaving an aisle to the centre of the glass rack.
-    const x = 1.02 + u * (1.45 + level * 1.36) + .4 * v + .16 * wave;
-    const y = size[level] * .53 + v * (level * 1.5 + .63) + (.5 + .5 * wave) * .31;
-    const z = 7.7 - 2.3 * v + .84 * Math.sin(5 * u + v * 4 + t * .56);
+    // Curl around the pavilion, keeping the route between the two galleries clear.
+    const x = 1.02 + u * (1.6 + level * .53) + .38 * v + .15 * wave;
+    const y = 2.7 + v * (level * 1.02 + 1.55) + wave * .14;
+    const z = 3.9 - 6.6 * v + .8 * Math.sin(5 * u + v * 4 + t * .56);
     return p.set(side * x, y, z);
   }
 
@@ -147,5 +140,5 @@ function makeRabbits() {
     }
     mesh.instanceMatrix.needsUpdate = true;
   }
-  return {draw, pick};
+  return {draw, ripple, sculpture};
 }

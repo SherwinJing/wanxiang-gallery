@@ -1,0 +1,132 @@
+body {
+  --paper: #fffbef;
+  --blue: #154592;
+  --ink: #1b1e26;
+  --edge: clamp(12px, 2.1vw, 36px);
+  --top: max(var(--edge),env(safe-area-inset-top));
+  --bottom: max(var(--edge),env(safe-area-inset-bottom));
+  color: var(--ink);
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+canvas.hot { cursor: pointer }
+canvas.dragging { cursor: grabbing }
+nav { top: var(--top); right: max(var(--edge),env(safe-area-inset-right)); gap: 5px; }
+nav button, #progress, #task {
+  background: var(--paper);
+  border-radius: 2px;
+  box-shadow: 0 2px 10px #2a1e201a;
+}
+nav button { width:44px; height:44px; }
+nav button:hover, nav button:focus-visible { background:#ffcf21; }
+#progress, #keys, #aim, #feedback, #task {
+  position: fixed;
+  pointer-events: none;
+}
+#progress {
+  top:var(--top);
+  left:max(var(--edge),env(safe-area-inset-left));
+  padding:9px 15px 9px 9px;
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+#progress svg { width:42px; height:42px; background:white; stroke:#1b1a1b; stroke-width:1.8; }
+#progress path { fill:#ece5d6; stroke:#bcb4a7; }
+#progress path.found { stroke:var(--ink); fill:#cb3020; }
+#progress path.found:nth-child(2) { fill:var(--blue); }
+#progress path.found:nth-child(3) { fill:#ffca11; }
+#progress path.found:nth-child(5) { fill:white; }
+#progress b { display:block; font-size:14px; letter-spacing:.1em; }
+#pieces { font:600 13px/1.5 Arial,sans-serif; letter-spacing:.12em; color:var(--blue); }
+#task, #feedback, #keys { left:50%; transform:translateX(-50%); }
+#task {
+  bottom:calc(var(--bottom) + 34px);
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  border-left:6px solid var(--paint);
+  padding:12px 12px 12px 20px;
+  width:min(460px, 92vw);
+  gap:18px;
+}
+.caption { display:grid; gap:4px; }
+#station { font-size:17px; letter-spacing:.055em; }
+#instruction { font-size:14px; line-height:1.55; color:#42404a; }
+#guide-walk {
+  pointer-events:auto;
+  color:white;
+  background:var(--blue);
+  display:flex;
+  gap:6px;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  width:92px;
+  height:48px;
+  font-size:14px;
+  font-weight:bold;
+}
+#guide-walk:hover { background:#092b67; }
+#guide-walk svg { width:18px; transform:rotate(90deg); }
+[data-guiding=true] #guide-walk { background:#ac291b; }
+#feedback {
+  top:calc(var(--top) + 78px);
+  background:#171a22ec;
+  color:white;
+  padding:10px 18px;
+  font-size:15px;
+  line-height:1.6;
+  width:max-content;
+  max-width:calc(100vw - 72px);
+  text-align:center;
+  border-radius:3px;
+}
+#keys {
+  bottom:var(--bottom);
+  font-size:12px;
+  line-height:1.5;
+  font-weight:600;
+  white-space:nowrap;
+  color:#2a2931;
+  text-shadow:0 0 5px white,0 0 8px white;
+}
+#aim {
+  top:50%; left:50%; width:6px; height:6px;
+  border-radius:50%; background:#fffbed; box-shadow:0 0 0 1px #191b29a8;
+  transform: translate(-50%, -50%);
+}
+[data-locked=true] #aim { outline:1px solid #fff; outline-offset:5px; }
+#stick { left:max(18px,env(safe-area-inset-left)); bottom:var(--bottom); background:#fffcf585; border:1px solid #18162a69; }
+#stick div { background:#173976bd; }
+body:not([data-phase=playing]) :is(#task,#keys,#stick,#look,#hint-btn,#aim),
+body:is([data-phase=complete],[data-phase=waiting],[data-phase=entering]) #progress,
+body:is([data-phase=entering],[data-phase=waiting],[data-phase=complete]) #feedback { display:none; }
+@media (pointer:fine) { #stick { display:none; } }
+@media (pointer:coarse), (max-width:720px), (max-height:500px) {
+  #keys, #look { display:none; }
+  #task { bottom:var(--bottom); width:min(430px, 94vw); padding:9px 10px 9px 13px; gap:10px; }
+  #station { font-size:15px; }
+  #instruction { font-size:13px; }
+  #guide-walk { width:76px; height:44px; }
+  #progress { padding:6px 9px 6px 6px; gap:8px; }
+  #progress svg { width:34px; height:34px; }
+  #progress b { font-size:12px; }
+  #pieces { font-size:12px; line-height:1.2; }
+  #feedback { top:calc(var(--top) + 56px); font-size:14px; padding:8px 12px; }
+}
+@media (max-width:720px) {
+  #stick { bottom:calc(var(--bottom) + 103px); }
+}
+@media (max-height:500px) {
+  #feedback { top:var(--top); max-width:45vw; font-size:12px; }
+  #task { width:min(410px,70vw); left:55%; }
+  #stick { bottom:var(--bottom); left:max(8px,env(safe-area-inset-left)); transform-origin:left bottom; transform:scale(.83); }
+}
+@media (max-width:370px) {
+  nav { gap:2px; }
+  nav button { width:40px; }
+  #progress { padding:5px; }
+}

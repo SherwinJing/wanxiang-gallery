@@ -295,8 +295,10 @@ function batch(name,geo,material,list,isWire=false){
  })
  scene.add(m)
 }
-batch('V2Fun sphere',nearGeo,redSilk,points.filter(p=>p.r>.255))
-batch('V2Fun sphere LOD',farGeo,redSilk,points.filter(p=>p.r<=.255))
+// Reserve the scanned mesh for the large pendants. Most dots cover only a few pixels.
+batch('V2Fun sphere',nearGeo,redSilk,points.filter(p=>p.r>.5))
+batch('V2Fun sphere LOD',farGeo,redSilk,points.filter(p=>p.r>.255 && p.r<=.5))
+batch('Small dots',new THREE.SphereGeometry(1,10,7),redSilk,points.filter(p=>p.r<=.255))
 batch('Filament',new THREE.BoxGeometry(1,1,1),suspension,points,true)
 const lightButton=document.querySelector('#switch')
 function setRoomLight(state){
