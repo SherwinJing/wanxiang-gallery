@@ -9,11 +9,13 @@
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(34,1,.035,130);
   const room=makeCourtyard(scene,renderer);
   const prints=makePrints(renderer,scene,camera,room);
-  const input=cameraControls(canvas,{phase:()=>phase,pan,tap,release,turn,shoot,undo,closeProof,walk});
+  const walker=galleryWalker(room);
+  const input=cameraControls(canvas,{phase:()=>phase,pan,tap,release,turn,shoot,undo,closeProof,
+    walk,look,lower,interact,stop:walker.stop,jump:walker.jump});
   const state=body.dataset;
   let phase="waiting", quiet=reduced.matches, muted=false, started=0, last=0;
   let side, span, unit, dirty=true, run=0, slide=0, shiftX=0, shiftY=0;
-  let turns=0, tilt=0, sharp=false, landed=false, crossing=0, auto=false, sideways=0;
+  let turns=0, tilt=0, sharp=false, landed=false;
   let orbit=0, elevation=0;
   const aim={x:.226,y:-.151}, paperPos={x:0,y:0};
   const origin=room.stand;
@@ -53,16 +55,20 @@
   function shootingView(eye=viewpoint(),framing=span){
     view(eye,room.target,framing,slide*shiftX*unit/canvas.clientWidth,slide*shiftY*unit/canvas.clientHeight);
   }
+  function free(){return phase==="roaming"||phase==="crossing";}
   function setPhase(next,label){
     input.clear();
     phase=state.phase=next;
+    if(!free())input.unlock();
+    if(free())firstPerson();
+    room.reveal(next!=="roaming",!free());
     started=performance.now();
     dirty=true;
     $("status").textContent=label;
     $("ending").hidden=next!=="complete";
     $("undo").hidden=!["placing","crossing"].includes(next);
     $("turn").hidden=next!=="placing";
-    const names={playing:"Photograph",placing:"Place photograph",crossing:"Walk",misprint:"Rewind"};
+    const names={playing:"Photograph",placing:"Place photograph",misprint:"Rewind"};
     if(names[next]){
       shutter.title=names[next]+" (Space)";
       shutter.setAttribute("aria-label",names[next]);
@@ -73,6 +79,10 @@
   }
   function active(){return phase==="playing"?aim:paperPos;}
   function gauge(){
+    if(!["playing","placing"].includes(phase)){
+      state.focus="off";
+      return;
+    }
     const a=active();
     const centered=Math.hypot(a.x,a.y)<focusLimit;
     const locked=centered&&(phase==="playing"||turns%4===0);
@@ -92,11 +102,6 @@
       orbit=clamp(orbit-dx/unit*2.65,-1.35,1.08);
       elevation=clamp(elevation+dy/unit*2.8,-1.12,2.65);
       dirty=true;return;
-    }
-    if(phase==="crossing"){
-      sideways=clamp(sideways+dx/unit*1.5,-.58,.58);
-      crossing=clamp(crossing-dy/unit*1.55,0,1);
-      auto=false;dirty=true;return;
     }
     if(phase!=="playing"&&phase!=="placing")return;
     const a=active();
@@ -125,9 +130,19 @@
     $("reference").setAttribute("aria-expanded","false");
     canvas.focus({preventScroll:true});return true;
   }
-  function tap(){
-    if(closeProof())return;
-    if(phase==="crossing"||phase==="misprint"||state.focus==="locked")shoot();
+  function tap(x,y,captured){
+    if(closeProof())return true;
+    if(free()){
+      if(phase!=="roaming"||!walker.nearCamera())return false;
+      const c=room.station;
+      const lens=room.point(c.x,room.entry+1.36,c.z).project(camera);
+      const px=(1+lens.x)*canvas.clientWidth/2,py=(1-lens.y)*canvas.clientHeight/2;
+      if(captured||(lens.z<1&&lens.z>0&&Math.hypot(x-px,y-py)<unit*.17)){
+        interact();return true;
+      }
+      return false;
+    }
+    if(phase==="misprint"||state.focus==="locked")shoot();
     else if(phase==="playing"||phase==="placing"){
       $("meter").animate([{opacity:.54},{opacity:1}],{duration:quiet?0:310});
     }
@@ -170,12 +185,12 @@
     if(phase==="playing")take();
     else if(phase==="placing")place();
     else if(phase==="misprint")undo();
-    else if(phase==="crossing")auto=!auto;
+
   }
   function undo(){
     if(!["placing","misprint","printing","crossing"].includes(phase))return;
     const retry=phase!=="placing" && sharp;
-    auto=false;crossing=sideways=0;
+    if(phase==="crossing")walker.reset(true);
     room.arrange(0);
     room.impression.matrix.identity();
     room.impression.matrixWorldNeedsUpdate=true;
@@ -194,44 +209,72 @@
     aim.x=run%2? .226:-.211;
     aim.y=run%2?-.151:.128;
     slide=0;
-    turns=0;tilt=0;sharp=landed=auto=false;crossing=sideways=orbit=elevation=0;
+    turns=0;tilt=0;sharp=landed=false;orbit=elevation=0;
+    walker.reset();
     room.impression.matrix.identity();
     room.impression.matrixWorldNeedsUpdate=true;
     room.impression.visible=true;
     room.arrange(0);
     paper.hidden=true;
-    setPhase("playing","Find the rabbit in the viewfinder.");
-    shootingView();
+    setPhase("roaming","Explore the gallery. Press E by the yellow camera stand.");
     paint();
   }
-  function walk(forward,sideStep,dt){
-    if(forward||sideStep)auto=false;
-    if(!auto&&!forward&&!sideStep)return;
-    const speed=quiet&&auto?1.4:.20;
-    crossing=clamp(crossing+(auto?1:forward)*dt*speed,0,1);
-    sideways=clamp(sideways+sideStep*dt*1.45,-.58,.58);
+  function firstPerson(){
+    const {at,target}=walker.camera();
+    const aspect=canvas.clientWidth/canvas.clientHeight;
+    const fov=clamp(62+Math.max(0,1.32-aspect)*30,62,91);
+    view(at,target,Math.tan(fov*Math.PI/360)*unit/canvas.clientHeight);
+    const p=walker.p,c=room.station;
+    const near=String(walker.nearCamera());
+    if(state.near!==near)state.near=near;
+    if(near==="false"&&phase==="roaming"){
+      const angle=Math.atan2(c.x-p.x,p.z-c.z)-p.yaw;
+      $("bearing").firstElementChild.style.transform="rotate("+angle+"rad)";
+    }
+  }
+  function look(dx,dy){
+    if(!free())return;
+    walker.turn(dx,dy);
     dirty=true;
   }
-  function promenade(t){
-    // Follow the actual top of the stepped print, with a smooth eye height.
-    const z=lerp(Math.hypot(origin.x,origin.z),room.end,t);
-    const down=clamp((room.front-z)/(room.front-room.end),0,1);
-    const near=smoothstep(t,.68,1);
-    const y=lerp(origin.y-(room.entry-room.landing)*down,3.02,near);
-    const eye=room.point(sideways*(1-t),y,z);
-    const focus=room.target.clone();
-    focus.y=lerp(room.target.y,3.06,smoothstep(t,.10,.795))-.12*Math.sin(t*Math.PI);
-    // Ease the lens wider on approach to keep both ears in the frame.
-    view(eye,focus,lerp(span,3.22/z,smoothstep(t,.2,.68)));
+  function interact(){
+    if(phase!=="roaming")return;
+    if(!walker.nearCamera()){
+      const p=walker.p,c=room.station;
+      p.yaw=Math.atan2(c.x-p.x,p.z-c.z);
+      p.pitch=-.115;
+      dirty=true;canvas.focus();return;
+    }
+    flash();
+    setPhase("playing","Frame the rabbit. Escape lowers the camera.");
+    shootingView();
   }
-  function finale(t){
+  function lower(){
+    if(!["playing","placing","developing","misprint","printing"].includes(phase))return;
+    paper.hidden=true;
+    sharp=landed=false;
+    slide=turns=tilt=0;
+    room.impression.visible=true;
+    room.impression.matrix.identity();
+    room.impression.matrixWorldNeedsUpdate=true;
+    room.arrange(0);
+    setPhase("roaming","Camera lowered.");
+  }
+  function walk(dt,right,forward,sprint){
+    const moved=walker.update(dt,right,forward,sprint,phase==="crossing"&&landed);
+    if(moved==="fell")flash();
+    if(moved)dirty=true;
+    if(phase==="crossing"&&landed&&walker.arrived()){
+      flash();
+      setPhase("complete","The End");
+      finale();
+    }
+  }
+  function finale(){
     const wide=camera.aspect>1;
-    const phi=room.angle+t*(orbit-.085);
-    const distance=lerp(room.end,8.62,t);
-    const y=lerp(3.02,3.78+elevation,t);
-    const eye=new T.Vector3(Math.sin(phi)*distance,y,Math.cos(phi)*distance);
-    const center=new T.Vector3(0,lerp(3.06,3,t),0);
-    view(eye,center,lerp(3.22,wide?3.19:3.07,t)/distance,wide ? .165*t:0,wide?0:.118*t);
+    const phi=room.angle+orbit-.085;
+    const eye=new T.Vector3(Math.sin(phi)*8.62,3.78+elevation,Math.cos(phi)*8.62);
+    view(eye,new T.Vector3(0,3,0),(wide?3.19:3.07)/8.62,wide ? .165:0,wide?0:.118);
   }
   function paint(){
     renderer.render(scene,camera);dirty=false;
@@ -242,6 +285,7 @@
     last=now;
     input.step(dt);
     const seconds=Math.max(0,(now-started)/1000);
+    if(free()&&dirty)firstPerson();
     if(phase==="playing"&&dirty)shootingView();
     if(phase==="developing"){
       const t=smoothstep(seconds,0,quiet ? .10:.91);
@@ -272,15 +316,11 @@
         shootingView(viewpoint().lerp(origin,t).add(room.point(delta,0,0)),span+.045*t);
       }
       dirty=true;
-      if(t===1)setPhase(landed?"crossing":"misprint",landed?"Walk on the photograph.":"Rewind the last exposure.");
-    }else if(phase==="crossing"){
-      if(dirty)promenade(crossing);
-      if(crossing===1)setPhase("arriving","");
-    }else if(phase==="arriving"){
-      const t=smoothstep(seconds,0,quiet ? .15:1.65);
-      finale(t);dirty=true;
-      if(t===1)setPhase("complete","The End");
-    }else if(phase==="complete"&&dirty)finale(1);
+      if(t===1){
+        if(landed)walker.reset(true);
+        setPhase(landed?"crossing":"misprint",landed?"Walk across the bridge to the rabbit.":"Rewind the last exposure.");
+      }
+    }else if(phase==="complete"&&dirty)finale();
     if(dirty)paint();
   }
   function setMuted(value){
@@ -300,8 +340,10 @@
   };
   // Pointer capture after a slide can suppress the next synthetic tap in mobile browsers.
   // Commit on touch release. Keep native click for mouse, keyboard and assistive tech.
+  // Raising the camera can put a different button beneath the same finger.
+  let lastTap=-Infinity;
   function touchButton(button,action){
-    let finger, lastTap=-Infinity;
+    let finger;
     button.onpointerdown=e=>{
       if(e.pointerType==="touch"&&!finger)finger={id:e.pointerId,x:e.clientX,y:e.clientY};
     };
@@ -314,9 +356,12 @@
       if(distance<14)action();
     };
     button.onclick=e=>{
-      if(e.detail===0||performance.now()-lastTap>700)action();
+      if(e.detail===0||e.pointerType==="mouse"||performance.now()-lastTap>700)action();
     };
   }
+  touchButton($("raise"),interact);
+  touchButton($("bearing"),interact);
+  touchButton($("lower"),lower);
   touchButton(shutter,shoot);
   $("reference").onclick=()=>{if(!closeProof())$("reference").setAttribute("aria-expanded","true")};
   $("reset").onclick=$("replay").onclick=reset;
@@ -334,7 +379,7 @@
   canvas.addEventListener("webglcontextrestored",refresh);
   function begin(){
     if(phase!=="waiting")return;
-    resize();prints.reference();
+    resize();prints.reference();room.loadProof($("proof"));
     reset();
     dirty=true;
     last=performance.now();

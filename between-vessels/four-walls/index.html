@@ -12,22 +12,39 @@
   <script defer src="three.min.js"></script>
   <script defer src="sculpture.js"></script>
   <script defer src="room.js"></script>
+  <script defer src="walker.js"></script>
   <script defer src="controls.js"></script>
   <script defer src="print.js"></script>
   <script defer src="game.js"></script>
 </head>
 <body data-phase="waiting">
   <main id="studio">
-    <canvas id="world" tabindex="0" aria-label="Drag to line up the sculpture. Take a photograph, then place it across the gap."></canvas>
+    <canvas id="world" tabindex="0" aria-label="WASD to move, Space to jump, drag to look. Use E near the camera. Escape lowers the viewfinder."></canvas>
     <div class="shade"></div>
     <header>
       <div class="chapter"><i>IV</i><span>Parallax</span></div>
       <nav>
         <button id="reset" aria-label="Restart" title="Restart"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4.7 9A8 8 0 1 1 5 16"/></svg></button>
+        <button id="lock" aria-label="Toggle mouse look" title="Mouse look (L)"><svg viewBox="0 0 24 24"><rect x="5.5" y="2.5" width="13" height="19" rx="6"/><path d="M12 3v7m-6 0h12"/></svg></button>
         <button id="audio" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z"/><path class="on" d="M16 8Q20 12 16 16M19 5Q26 12 19 19"/><path class="off" d="m16 10 5 5m0-5-5 5"/></svg></button>
         <button id="expand" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
       </nav>
     </header>
+    <div id="reticle" aria-hidden="true"></div>
+    <div id="stride">
+      <div id="stick" aria-hidden="true"><i></i></div>
+      <button id="jump" class="side" title="Jump (Space)" aria-label="Jump">
+        <svg viewBox="0 0 28 28"><path d="M4 24h20M14 19V4m-7 7 7-7 7 7"/></svg>
+        <kbd>SPACE</kbd>
+      </button>
+      <button id="raise" class="side" title="Use camera (E)" aria-label="Use camera">
+        <svg viewBox="0 0 28 28"><path d="M3 8h6l2-3h6l2 3h6v15H3Z"/><circle cx="14" cy="15" r="4.7"/></svg>
+        <kbd>E</kbd>
+      </button>
+      <button id="bearing" class="side" title="Face the camera (E)" aria-label="Face the camera">
+        <svg viewBox="0 0 24 24"><path d="m4 18 8-14 8 14-8-4Z"/></svg>
+      </button>
+    </div>
     <div id="finder" aria-hidden="true">
       <i></i><i></i><i></i><i></i>
       <div class="sight"></div>
@@ -41,6 +58,9 @@
     </button>
     <div id="meter" aria-hidden="true"><div class="cross"></div><div id="pilot"></div></div>
     <div class="toolbar">
+      <button class="side" id="lower" title="Lower camera (Esc)" aria-label="Lower camera">
+        <svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg>
+      </button>
       <button class="side" id="undo" aria-label="Rewind" title="Rewind (R)" hidden>
         <svg viewBox="0 0 28 28"><path d="M3 13l7-7m-7 7 7 7M4 13h11q9 0 9 9"/></svg>
       </button>
@@ -48,7 +68,6 @@
         <span>
           <svg id="shoot-icon" viewBox="0 0 28 28"><path d="M3 8h6l2-3h6l2 3h6v15H3Z"/><circle cx="14" cy="15" r="4.7"/></svg>
           <svg id="stamp-icon" viewBox="0 0 28 28"><path d="M6 10V5h5m6 0h5v5m0 8v5h-5m-6 0H6v-5M14 9v10m-5-5h10"/></svg>
-          <svg id="step-icon" viewBox="0 0 28 28"><path d="m6 15 8-8 8 8M6 22l8-8 8 8"/></svg>
           <svg id="back-icon" viewBox="0 0 28 28"><path d="M4 5v8h8m-7 0a9 9 0 1 1 2 8"/></svg>
         </span>
       </button>

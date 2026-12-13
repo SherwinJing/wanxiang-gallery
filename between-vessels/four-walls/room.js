@@ -75,7 +75,14 @@ function makeCourtyard(scene,renderer) {
     parent.add(obj);
     return obj;
   }
+  // Collision boxes are in the gallery's own axes. Keep paint and shadow
+  // decals out of the collision pass, but include plinths, beams and stairs.
+  const solids=[],bridge=[];
+  function bounds(x,y,z,w,h,d){
+    return {left:x-w/2,right:x+w/2,bottom:y-h/2,top:y+h/2,back:z-d/2,front:z+d/2};
+  }
   function block(parent,mat,x,y,z,w,h,d){
+    if(parent===stone && h>.03 && y+h/2>-.5 && y-h/2<7)solids.push(bounds(x,y,z,w,h,d));
     const obj=mesh(parent,cube,mat,x,y,z);
     obj.scale.set(w,h,d);
     return obj;
@@ -112,6 +119,7 @@ function makeCourtyard(scene,renderer) {
     plate.add(step);treads.push(step);
     const height=entry-(entry-landing)*i/8, depth=(front-end)/9;
     const z=front-depth*(i+.5);
+    bridge.push(bounds(0,height-.125,z,1.82,.25,depth+.002));
     block(step,i===2?blue:i===5?yellow:i===7?red:stoneWhite,0,height-.077,z,1.82,.154,depth-.012);
     block(step,coal,0,height-.202,z,1.68,.102,depth+.004);
     for(const x of [-.79,.79])block(step,coal,x,height+.002,z,.052,.005,depth-.012);
@@ -120,12 +128,15 @@ function makeCourtyard(scene,renderer) {
   block(plate,limestone,0,.955,0,4.10,.1,1.43);
   block(plate,coal,0,1.016,0,4.02,.028,1.33);
   block(plate,stoneWhite,0,1.075,0,4.16,.09,1.46);
+  bridge.push(bounds(0,(landing+podium)/2,0,4.16,podium-landing,1.46));
+  bridge.push(bounds(0,podium+1,0,3.9,2,1.12));
   const rabbit=makeSculpture(materials);
   impression.add(rabbit);
   const contact=stain(impression,.02,podium,0,4.35,1.76,.65);
   const center=V(0,podium,0);
   // Homotheties around the pinhole conserve the entire silhouette, even the bevels.
-  const depths=[1.54,.736,1.19,.865,1.02];
+  // Keep the elevated red ear behind the rear aisle, clear of the player's head.
+  const depths=[1.82,.736,1.19,.865,1.02];
   const stepDepths=[1,.905,.94,.985,1.04,.83,.88,.96,1];
   const railEye=V(0,stand.y,Math.hypot(stand.x,stand.z));
   function arrange(t){
@@ -170,7 +181,11 @@ function makeCourtyard(scene,renderer) {
   wall(stoneWhite,-9,-3.05,-.74,9,6.43,16.9);
   wall(coal,-8.98,.23,-.74,9.14,.14,17);
   wall(stoneWhite,-8.98,.34,-.74,9.13,.1,17);
-  wall(red,-7.83,5.87,-2.63,6.33,7.02,1.25);
+  // A rectangular opening through the vermilion screen leads to the rear balcony.
+  wall(red,-7.83,7.14,-2.63,6.33,4.48,1.25);
+  wall(red,-9.21,3.63,-2.63,3.58,2.54,1.25);
+  wall(red,-4.93,3.63,-2.63,.54,2.54,1.25);
+  line(-6.29,4.88,-1.98,2.29,.12,.31);
   line(-4.58,5.44,-1.98,.16,9.43,.31);
   line(-7.76,2.28,-1.98,6.53,.16,.31);
   wall(limestone,-7.81,1.34,-2.61,6.37,1.72,1.22);
@@ -195,7 +210,7 @@ function makeCourtyard(scene,renderer) {
   wall(blue,6.56,1.63,-.3,3.36,2.2,3.82);
   line(6.5,2.78,-.3,3.44,.12,3.87);
   wall(stoneWhite,6.51,2.96,-.3,3.42,.24,3.86);
-  wall(yellow,5.14,5.9,-5.9,1.01,5.15,1.1);
+  wall(yellow,4.89,5.9,-5.9,.56,5.15,1.1);
   line(4.59,5.9,-5.43,.12,5.13,.18);
   wall(stoneWhite,11.9,4.5,-4,1.23,17.5,45);
   // Light from the open roof skims the canvas walls.
@@ -210,6 +225,94 @@ function makeCourtyard(scene,renderer) {
   stain(stone,-4.95,.4,.48,1.52,6.3,.43);
   stain(stone,5.15,.55,.03,1.81,5.84,.51);
   stain(stone,0,.913,.02,4.88,3.36,.58);
+  // The promenade circles the well. Each flight connects real gallery levels.
+  function flight(x,width,z0,z1,y0,y1,count){
+    const depth=(z1-z0)/count;
+    for(let i=0;i<count;i++){
+      const h=T.MathUtils.lerp(y0,y1,(i+1)/count);
+      wall(stoneWhite,x,h-.13,z0+depth*(i+.5),width,.26,Math.abs(depth)+.003);
+    }
+  }
+  flight(-6.18,3.13,8.351,5.15,entry,.39,8);
+  flight(7.8,3.25,8.351,5.40,entry,.55,7);
+  wall(stoneWhite,-6.21,2.13,-5.56,3.12,.26,7.25);
+  wall(coal,-4.72,2.27,-5.82,.065,.018,6.53);
+  wall(stoneWhite,-.49,2.13,-8.32,10.76,.26,2.50);
+  wall(coal,-.37,2.27,-7.21,10.64,.018,.07);
+  wall(yellow,.03,2.27,-8.28,2.1,.02,1.88);
+  wall(coal,.03,2.27,-9.38,10.94,.018,.075);
+  flight(6.18,2.7,-7.07,-2.30,2.26,.55,11);
+  wall(stoneWhite,6.18,2.13,-8.32,2.72,.26,2.5);
+  // Keep a clear, light field immediately behind the ears.
+  for(const x of [-7.67,-5.38,5.56,9.30]){
+    line(x,3.97,-9.29,.105,3.42,.105);
+  }
+  wall(blue,-6.52,3.96,-9.36,2.21,3.34,.11);
+  wall(red,7.44,5.22,-9.36,3.67,.77,.11);
+  line(-6.52,5.68,-9.29,2.4,.115,.105);
+  line(7.44,5.68,-9.29,3.84,.115,.105);
+  // Three optional jump blocks up to the cobalt plinth. The outer aisle stays open.
+  wall(yellow,5.22,.91,4.56,1.35,.72,1.27);
+  wall(stoneWhite,5.64,1.33,2.79,1.48,1.56,1.42);
+  wall(coal,5.64,2.11,2.79,1.48,.06,1.42);
+  wall(red,8.74,1.65,-1.13,1.63,2.20,2.03);
+  wall(stoneWhite,8.74,.975,.95,1.63,.85,1.74);
+  // Leave a level aisle behind the pillars for the step-free return.
+  wall(stoneWhite,9.49,.42,-5.9,3.63,.26,6.24);
+  wall(stoneWhite,8.3,2.13,-8.32,1.54,.26,2.5);
+  flight(9.91,2.20,-7.08,-2.35,2.26,.55,11);
+  wall(stoneWhite,9.92,2.13,-8.32,2.23,.26,2.50);
+  // Close the reverse view with another asymmetrical composition.
+  wall(limestone,-12.12,4.56,8.4,.62,17.8,40);
+  wall(stoneWhite,0,4.45,20.63,24,17,.5);
+  wall(coal,0,4.88,20.31,23.6,.16,.16);
+  for(const x of [-7.2,-3.8,4.7,9.2])line(x,5.5,20.31,.16,13.3,.16);
+  wall(blue,-5.5,3.21,20.38,3.27,3.16,.14);
+  wall(yellow,6.95,7.7,20.38,4.35,5.48,.14);
+  wall(red,-9.48,7.7,20.38,4.37,5.48,.14);
+  line(0,9.04,16.48,24,.16,.18);
+  wall(stoneWhite,0,10.55,13.5,26,.42,.54);
+  for(const x of [-8.95,8.95])wall(stoneWhite,x,4.75,14,.62,6.33,.76);
+  wall(coal,-.01,entry+.01,11.36,22.7,.016,.072);
+  wall(coal,0,entry+.01,16.14,22.7,.016,.066);
+  for(const x of [-4.81,3.45])wall(coal,x,entry+.01,15.84,.072,.016,9.04);
+  wall(blue,-6.6,entry+.01,18.24,3.46,.017,4.1);
+  wall(red,5.21,entry+.01,13.75,3.40,.017,4.62);
+  // A side composition to discover on the way back from the upper gallery.
+  wall(coal,-11.75,4.4,14,.15,8.80,.15);
+  wall(coal,-11.75,4.4,17.56,.15,8.80,.15);
+  wall(coal,-11.75,3.68,14.88,.15,.13,11.04);
+  wall(yellow,-11.78,5.23,15.78,.08,2.98,3.43);
+  wall(red,-11.78,2.62,11.75,.08,1.95,4.39);
+  wall(coal,-11.75,6.77,15.78,.15,.13,3.53);
+  // A gallery camera on a lacquered pedestal. Its rear glass shows the proof.
+  const stationStart=stone.children.length;
+  const station={x:-1.00,z:railEye.z};
+  const {x:cx,z:cz}=station;
+  wall(yellow,cx,entry+.01,cz,1.81,.017,1.82);
+  wall(coal,cx,entry+.065,cz,.82,.13,.69);
+  wall(stoneWhite,cx,entry+.58,cz,.47,1.01,.42);
+  wall(coal,cx,entry+1.055,cz,.88,.1,.65);
+  wall(red,cx,entry+1.385,cz,.85,.58,.60);
+  wall(coal,cx,entry+1.385,cz+.315,.76,.51,.07);
+  wall(coal,cx,entry+1.40,cz-.43,.47,.45,.32);
+  wall(yellow,cx-.215,entry+1.739,cz,.23,.11,.29);
+  wall(blue,cx+.18,entry+1.78,cz,.27,.20,.35);
+  stain(stone,cx,entry+.015,cz,1.89,1.32,.74);
+  const equipment=stone.children.slice(stationStart);
+  function loadProof(canvas){
+    const map=new T.CanvasTexture(canvas);
+    map.colorSpace=T.SRGBColorSpace;
+    const glass=new T.Mesh(new T.PlaneGeometry(.44,.44),new T.MeshBasicMaterial({map}));
+    glass.position.set(cx,entry+1.385,cz+.352);
+    stone.add(glass);
+    equipment.push(glass);
+  }
+  function reveal(visible,usingCamera){
+    treads.forEach(step=>step.visible=visible);
+    equipment.forEach(part=>part.visible=!usingCamera);
+    relight();
+  }
   // The paper moves in the camera plane. In camera coordinates x/w and y/w
   // are screen positions; shearing by depth moves every vertex by the same pixels.
   function imprint(cam,dx,dy,roll){
@@ -232,5 +335,5 @@ function makeCourtyard(scene,renderer) {
     const meets=(height,z)=>plate.localToWorld(V(0,height,z)).distanceTo(point(0,height,z))<.035;
     return meets(entry,front)&&meets(landing,end);
   }
-  return {stand,target,angle,point,impression,arrange,imprint,connects,materials,relight,landing,front,end,entry};
+  return {stand,target,angle,point,solids,bridge,station,loadProof,reveal,impression,arrange,imprint,connects,materials,relight,landing,front,end,entry};
 }

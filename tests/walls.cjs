@@ -48,15 +48,58 @@ async function check(browser,phone){
       }
     };
     const settled=name=>id(name).evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))).then(()=>{}));
-    await phase('playing');
+    await phase('roaming');
     const shutter=await id('shutter').elementHandle();
     const stage=async name=>{
       await phase(name);
-      await id('shutter').waitFor({state:'visible'});
+      const free=name==="roaming"||name==="crossing";
+      await id(free?'jump':'shutter').waitFor({state:'visible'});
       assert(await shutter.evaluate(node=>node===document.getElementById('shutter')),'shutter replaced in '+name);
       await visibleUI();
     };
-    await visibleUI();
+    const cdp=phone?await context.newCDPSession(page):null;
+    const touch=(type,...touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type:"touch"+type,touchPoints});
+    const centerOf=async(name,number)=>{
+      const r=await id(name).boundingBox();
+      return {x:r.x+r.width/2,y:r.y+r.height/2,id:number};
+    };
+    await stage("roaming");
+    await shot("gallery");
+    const nearby=value=>game.locator('body[data-near="'+value+'"]').waitFor({state:'attached'});
+    await nearby(true);
+    if(phone){
+      const stick=await centerOf("stick",1),jump=await centerOf("jump",3);
+      const eye={x:width*.65,y:height*.48,id:2};
+      await touch("Start",stick);
+      stick.x+=33;
+      await touch("Move",stick);
+      await touch("Start",stick,eye);
+      eye.x+=38;
+      await touch("Move",stick,eye);
+      await touch("Start",stick,eye,jump);
+      await nearby(false);
+      await shot("jump");
+      await touch("End");
+    }else{
+      await page.keyboard.press("Space");
+      await nearby(false);
+      await shot("jump");
+      await nearby(true);
+      await page.mouse.move(720,345);await page.mouse.down();
+      await page.mouse.move(340,353,{steps:6});await page.mouse.up();
+      await shot('left');
+      await page.keyboard.down('w');await nearby(false);await page.keyboard.up('w');
+      await id('bearing').click();
+      await shot("station");
+    }
+    await press("reset");
+    await nearby(true);
+    await press("raise");await stage("playing");
+    if(phone)await press("lower");else await page.keyboard.press("Escape");
+    await stage("roaming");
+    if(phone)await press('raise');else await page.keyboard.press("e");
+    await stage("playing");
+    await page.waitForTimeout(400);
     await shot("initial");
     if(phone){
       for(const size of [{width:height,height:width},{width,height}]){
@@ -90,7 +133,6 @@ async function check(browser,phone){
       const dot=document.querySelector('#pilot').getBoundingClientRect();
       return [(dot.left+dot.width/2-rect.left)/rect.width-.5,(dot.top+dot.height/2-rect.top)/rect.height-.5];
     });
-    const cdp=phone?await context.newCDPSession(page):null;
     const drag=async(dx,dy)=>{
       const x=width*.5,y=height*.46;
       if(!phone){
@@ -156,8 +198,14 @@ async function check(browser,phone){
     await stage('crossing');
     assert(!await id('ending').isVisible(),'the bridge must be crossed first');
     await shot('crossing');
-    if(!phone){
-      await drag(0,-height*.36);
+    if(phone){
+      await press('undo');
+      await stage('placing');
+      await locked('placing');
+      await press('shutter');
+      await stage('crossing');
+    }else{
+      await drag(205,4);
       await shot('bridge');
       await page.keyboard.down('w');
       await page.waitForTimeout(650);
@@ -169,8 +217,20 @@ async function check(browser,phone){
       await page.keyboard.press('Space');
       await stage('crossing');
     }
-    await press('shutter');
-    await phase('complete');
+    // Only first-person walking may finish. On touch keep the left stick pressed.
+    if(phone){
+      const stick=await centerOf('stick',1);
+      await touch('Start',stick);
+      stick.y-=37;
+      await touch('Move',stick);
+      await phase('complete');
+      await touch('End');
+    }else{
+      await page.keyboard.down('w');
+      await page.keyboard.press('Space');
+      await phase('complete');
+      await page.keyboard.up('w');
+    }
     await id('ending').waitFor({state:'visible'});
     await visibleUI();
     await settled('ending');
@@ -182,7 +242,8 @@ async function check(browser,phone){
     assert.match(print.suggestedFilename(),/\.png$/);
     if(process.env.WALL_SHOTS)await print.saveAs(path.join(process.env.WALL_SHOTS,(phone?'phone':'desk')+'-print.png'));
     if(!phone){
-      await press('replay');await stage('playing');
+      await press('replay');await stage('roaming');
+      await press('raise');await stage('playing');
       assert(Math.hypot(...await read())>.09);
       const old=await id('pilot').evaluate(node=>node.getBoundingClientRect().x);
       await page.keyboard.down('ArrowRight');

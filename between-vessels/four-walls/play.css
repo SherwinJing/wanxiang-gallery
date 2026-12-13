@@ -122,19 +122,24 @@ nav button:hover {background:#ffca0f}
 [data-focus=locked] #shutter span {color:#141414;background:#ffcf19}
 [data-phase=playing] #shoot-icon {display:block}
 [data-phase=misprint] #shutter span {background:#1444ac}
-[data-phase=crossing] #shutter span {color:#161616;background:#ffcc19}
+
 #paper {background:#fff8e8;box-shadow:0 9px 32px #0e1d2c38;transform-origin:center;box-sizing:content-box;padding:var(--lip)}
 #paper canvas {width:100%;height:100%}
 #light {background:#fffae8;opacity:0;z-index:6}
 #rim {border:1px dashed #fff7e2bd}
 body:not([data-phase=playing]) :is(#reference,#finder),body:not([data-phase=placing]) #rim,
 body:not(:is([data-phase=playing],[data-phase=placing])) #meter,
-body:not(:is([data-phase=playing],[data-phase=placing],[data-phase=misprint],[data-phase=crossing])) .toolbar {display:none}
-[data-phase=placing] #stamp-icon,[data-phase=crossing] #step-icon,[data-phase=misprint] #back-icon {display:block}
+body:not(:is([data-phase=playing],[data-phase=placing],[data-phase=misprint],[data-phase=crossing])) .toolbar,
+[data-phase=crossing] #shutter {display:none}
+[data-phase=crossing] .toolbar {top:var(--high);bottom:auto}
+@media (max-width:465px) {
+  [data-phase=crossing] .toolbar {top:auto;bottom:calc(var(--low) + 16px)}
+}
+[data-phase=placing] #stamp-icon,[data-phase=misprint] #back-icon {display:block}
 [data-phase=placing][data-focus=locked] #paper {box-shadow:0 0 0 3px var(--gold),0 6px 23px #28334044}
 
-[data-phase=crossing] #undo {position:absolute;right:calc(100% + 18px)}
-[data-phase=misprint] #world,[data-phase=crossing] #world {cursor:pointer}
+
+[data-phase=misprint] #world {cursor:pointer}
 #status {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-aspect-ratio:1/1) {
   :root {--frame:86vmin}
@@ -153,3 +158,45 @@ body:not(:is([data-phase=playing],[data-phase=placing],[data-phase=misprint],[da
   #shutter {width:47px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* First-person controls stay separate from the photographic dark slide. */
+body:not(:is([data-phase=roaming],[data-phase=crossing])) :is(#stride,#lock),
+body:not([data-phase=playing]) #lower,
+body:not([data-phase=roaming]) :is(#raise,#bearing),
+body[data-near=true] #bearing,body:not([data-near=true]) #raise {display:none!important}
+#lower {position:absolute;right:calc(100% + 14px)}
+#stride {position:absolute;inset:0;pointer-events:none}
+#stride>* {position:absolute;bottom:var(--low);pointer-events:auto;touch-action:none}
+#jump,#raise {
+  display:flex;align-items:center;gap:11px;width:auto;height:48px;padding:0 12px;
+  border:2px solid #161616;color:#151515;
+}
+#jump {right:var(--right)}
+#raise,#bearing {left:50%;transform:translateX(-50%)}
+#raise {background:#ffcf19}
+#bearing {background:#fff9ec}
+#bearing svg {fill:#da2816}
+#jump:active,#raise:hover {background:#f9b909}
+#stride kbd {display:block;font:bold 11px/19px Arial;letter-spacing:.09em;padding:1px 6px;border:1px solid}
+#reticle {display:none;pointer-events:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:6px;height:6px;background:white;box-shadow:0 0 0 1px #131313}
+.captured #reticle {display:block}
+.captured #lock {background:#ffcf19}
+:is([data-phase=roaming],[data-phase=crossing]) #world:active {cursor:none}
+#stick {display:none}
+@media (any-pointer:coarse) {
+  #stick {
+    left:var(--left);display:grid;place-items:center;touch-action:none;
+    width:clamp(94px,19vmin,132px);aspect-ratio:1;background:#fff9ebbc;
+    border:2px solid #151515;box-shadow:2px 2px #161616;
+  }
+  #stick:before,#stick:after {content:"";position:absolute;background:#14141470;width:100%;height:1px}
+  #stick:after {width:1px;height:100%}
+  #stick i {width:34%;aspect-ratio:1;background:#1744b1;border:2px solid #141414;z-index:1}
+  #stride kbd,#lock {display:none}
+  #stride :is(#jump,#raise,#bearing) {width:60px;height:60px;justify-content:center;bottom:calc(var(--low) + 10px)}
+  #stride svg {width:31px;height:31px}
+}
+@media (max-width:360px) {
+  .chapter span {padding:0 5px;font-size:8px}
+  nav button {width:31px}
+}
