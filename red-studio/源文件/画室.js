@@ -100,9 +100,13 @@ let still;
 const home=V(0,0,0);
 const walkUp=V(0,1,0);
 const furniture=[[-1.27,.15,1.05,1.05],[.97,-.87,.88,.91],[.42,3.9,.89,.59],[1.58,4.16,.45,.35]];
-function clearFloor(x,z){
+function clearFloor(x,z,from){
   return x>=-3.89&&x<=2.34&&z>=-2.85&&z<=4.18&&
-    furniture.every(([cx,cz,rx,rz])=>((x-cx)/rx)**2+((z-cz)/rz)**2>=1);
+    furniture.every(([cx,cz,rx,rz])=>{
+      const d=((x-cx)/rx)**2+((z-cz)/rz)**2;
+      // Scripted paths can cross a footprint. Allow a manual step out, never farther in.
+      return d>=1 || (from && d>((from.x-cx)/rx)**2+((from.z-cz)/rz)**2);
+    });
 }
 function playerLocation(){
   stage.dataset.walkX=desiredPos.x.toFixed(2);stage.dataset.walkZ=desiredPos.z.toFixed(2);
@@ -177,7 +181,31 @@ function frameView(){
     duration:clamp(.33+.064*camera.position.distanceTo(desiredPos)+.125*Math.abs(turn),.46,1.04)
   };
 }
+// When a player takes over a travelling shot, the visible eye and gaze are the
+// starting pose. The destination may be several metres away, even facing back.
+function takeView(){
+  leadAt=null;
+  if(opening){
+    if(!opening.steering){
+      opening.steering=true;
+      desiredPos.copy(camera.position);
+      desiredAim.copy(focus);
+    }
+    return;
+  }
+  if(!travel)return;
+  travel=null;
+  const interrupted=camera.position.distanceToSquared(desiredPos)>.35*.35;
+  desiredPos.copy(camera.position);
+  desiredAim.copy(focus);
+  if(interrupted){
+    if(view==='studio')duet.clear();
+    standAt('free');
+  }
+  playerLocation();
+}
 function pose(name,instant=false){
+  cancelDrag();
   leadAt=travel=null;
   if(stage.hasAttribute('data-passage'))instant=true;
   if(view==='studio'&&name!=='studio')duet.clear();
@@ -203,7 +231,7 @@ function reset(){
   roaming.reset();
   taken=false;curtain=0;chairAngle=shownAngle=initialAngle;angle.value=angle.defaultValue;confirmAngle=false;
   set.chair.rotation.y=chairYaw(chairAngle);$('adjust').removeAttribute('data-aligned');
-  input.reset();drag=null;setPhase('dark');pose('entry',true);
+  input.reset();cancelDrag();setPhase('dark');pose('entry',true);
   if(!reduced.matches){
     const seat=actor.getWorldPosition(V(0,0,0));
     pose('poster',true);scene.attach(actor);
@@ -303,7 +331,7 @@ function inspectBowl(){
 }
 function cross(via,inbound=false){
   leadAt=travel=null;
-  stopOpening();leaveWater();duet.clear();input.reset();drag=null;
+  stopOpening();leaveWater();duet.clear();input.reset();cancelDrag();
   canvas.focus({preventScroll:true});
   exits.start(via,inbound);
 }
@@ -349,6 +377,7 @@ function lure(point){
   else {
     if(view==='entry'&&(!stage.dataset.roomGuide||stage.dataset.roomGuide==='arrived-seat')){
       desiredAim.set(0,.50,.30);
+      frameView();
     }
     roaming.guide();hint('跟上兔子。它会在地毯上停下来，回头等你。');
   }
@@ -362,6 +391,7 @@ $('lure').addEventListener('click',()=>{
 let carpetHit=null,bowlHit=null;
 function findObject(e){
   const rect=canvas.getBoundingClientRect();ptr.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
+  camera.updateMatrixWorld();
   ray.setFromCamera(ptr,camera);
   for(const h of ray.intersectObjects(set.room.children,true)){
     let o=h.object;
@@ -415,45 +445,79 @@ function trigger(name){
     else reach();
   }
 }
+const gazeVector=V(0,0,0),angles=new T.Spherical();
+function cancelDrag(){
+  if(!drag)return;
+  const id=drag.id;
+  drag=null;
+  if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+}
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',e=>{
-  if(!ready||drag||phase==='jump'||gallery.visiting||e.button!==0)return;
-  if(exits.active){exits.back();return;}
-  if(opening)pose('entry',true);
+  if(!ready||drag||phase==='jump'||gallery.visiting||![0,2].includes(e.button))return;
+  if(exits.active){if(e.button===0)exits.back();return;}
   leadAt=null;
-  canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,priorX:e.clientX,priorY:e.clientY,which:findObject(e),moved:false,angle:chairAngle,closed:phase==='dark'};
+  canvas.focus({preventScroll:true});
+  canvas.setPointerCapture(e.pointerId);
+  // Never let the gesture that skips the introduction activate a newly revealed object.
+  const skip=!!opening;
+  const right=e.button===2, touch=e.pointerType==='touch';
+  const which=right||skip?'':findObject(e);
+  let mode='look';
+  if(returnFromBowl)mode='water';
+  else if(which==='curtain'&&view==='window'&&phase==='dark')mode='curtain';
+  else if(view==='chair'&&phase==='lit'&&['chair','rabbit','ear'].includes(which))mode='chair';
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,priorX:e.clientX,priorY:e.clientY,
+    which,mode,angle:chairAngle,moved:false,canTap:!right,skip,threshold:touch?8:4,
+    speed:touch?2.35/Math.min(640,canvas.clientWidth):.0035};
 });
-canvas.addEventListener('pointermove',e=>{
-  if(!drag||drag.id!==e.pointerId)return;
-  const dx=e.clientX-drag.priorX,dy=e.clientY-drag.priorY,total=e.clientX-drag.x;
-  if(Math.hypot(total,e.clientY-drag.y)>(e.pointerType==='touch'?10:5))drag.moved=true;
-  if(returnFromBowl)return;
-  if(drag.which==='curtain'&&view==='window'&&drag.closed){
+function updateDrag(e){
+  const total=e.clientX-drag.x;
+  if(!drag.moved){
+    if(Math.hypot(total,e.clientY-drag.y)<drag.threshold)return;
+    drag.moved=true;
+    if(drag.mode==='look')takeView();
+  }
+  if(drag.mode==='water')return;
+  if(drag.mode==='curtain'){
     if(Math.abs(total)>23)openCurtain();
-  }else if(view==='chair'&&phase==='lit'&&['chair','rabbit','ear'].includes(drag.which)){
-    if(drag.moved)rotateChair(drag.angle+total*clamp(410/canvas.clientWidth,.31,.64));
+    return;
   }
-  else if(drag.moved){
-    travel=null;
-    const gaze=desiredAim.clone().sub(desiredPos),s=new T.Spherical().setFromVector3(gaze);
-    s.theta-=dx*.0043;s.phi=clamp(s.phi-dy*.0036,.45,2.48);
-    desiredAim.copy(desiredPos).add(V(0,0,0).setFromSpherical(s));
+  if(drag.mode==='chair'){
+    rotateChair(drag.angle+total*clamp(410/canvas.clientWidth,.31,.64));
+    return;
   }
+  // Integrate each CSS-pixel delta once. Three's polar angle grows downwards.
+  const dx=e.clientX-drag.priorX,dy=e.clientY-drag.priorY;
   drag.priorX=e.clientX;drag.priorY=e.clientY;
+  if(!dx&&!dy)return;
+  angles.setFromVector3(gazeVector.subVectors(desiredAim,desiredPos));
+  angles.theta-=dx*drag.speed;
+  angles.phi=clamp(angles.phi+dy*drag.speed,.45,2.48);
+  desiredAim.copy(desiredPos).add(gazeVector.setFromSpherical(angles));
+}
+canvas.addEventListener('pointermove',e=>{
+  if(drag?.id===e.pointerId)updateDrag(e);
 });
 canvas.addEventListener('pointerup',e=>{
   if(!drag||drag.id!==e.pointerId)return;
-  const old=drag;drag=null;if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
-  if(returnFromBowl&&old.moved&&e.clientY-old.y>canvas.clientHeight*.16){
+  updateDrag(e);
+  const old=drag;cancelDrag();
+  if(old.mode==='water'&&returnFromBowl&&old.moved&&e.clientY-old.y>canvas.clientHeight*.16){
     const spot=returnFromBowl;leaveWater();desiredPos.copy(spot.position);desiredAim.copy(spot.aim);
     standAt('table');frameView();return;
   }
-  if(!old.moved&&phase!=='jump'&&!exits.active)trigger(old.which);
+  if(old.canTap&&!old.moved&&phase!=='jump'&&!exits.active){
+    if(old.skip)pose('entry',true);
+    else trigger(old.which);
+  }
 });
-function dropPointer(e){if(drag?.id===e.pointerId)drag=null;}
+function dropPointer(e){if(drag?.id===e.pointerId)cancelDrag();}
 canvas.addEventListener('pointercancel',dropPointer);
 canvas.addEventListener('lostpointercapture',dropPointer);
-window.addEventListener('blur',()=>{drag=null;});
+window.addEventListener('blur',cancelDrag);
+window.addEventListener('pagehide',cancelDrag);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDrag();});
 canvas.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.repeat)primary();});
 function walk(dt){
   if(exits.active||phase==='jump')return;
@@ -462,12 +526,17 @@ function walk(dt){
   const side=Number(held.has('KeyD')||held.has('ArrowRight'))-Number(held.has('KeyA')||held.has('ArrowLeft'))+pad.x;
   const turn=Number(held.has('KeyQ'))-Number(held.has('KeyE'));
   if(!ahead&&!side&&!turn)return;
-  leadAt=travel=null;
-  if(opening)pose('entry',true);
+  if(opening){takeView();return;}
   if(returnFromBowl){
+    cancelDrag();
     const spot=returnFromBowl;returnFromBowl=null;
     leaveWater();desiredPos.copy(spot.position);desiredAim.copy(spot.aim);standAt('free');
+    frameView();
+    if(travel)travel.retreat=true;
+    return;
   }
+  if(travel?.retreat)return;
+  takeView();
   // The poster close-up frames the chair from above its footprint.
   if((ahead||side)&&['end','poster'].includes(view)&&!clearFloor(desiredPos.x,desiredPos.z)){
     pose('chair',true);standAt('free');
@@ -482,8 +551,8 @@ function walk(dt){
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.085));
   const next=desiredPos.clone();
   for(let i=0;i<steps;i++){
-    if(clearFloor(next.x+dx/steps,next.z))next.x+=dx/steps;
-    if(clearFloor(next.x,next.z+dz/steps))next.z+=dz/steps;
+    if(clearFloor(next.x+dx/steps,next.z,next))next.x+=dx/steps;
+    if(clearFloor(next.x,next.z+dz/steps,next))next.z+=dz/steps;
   }
   if(Math.abs(next.x+1.70)<.36&&next.z>=4.10&&dz>0&&forward.z>.55){cross('door');return;}
   if(next.distanceToSquared(desiredPos)<.000001)return;
@@ -647,6 +716,20 @@ function windowReachesEars(bunny){
 }
 let frame;
 function openingFrame(dt){
+  if(opening.steering){
+    // While still outside, finish crossing the threshold but give the player
+    // the gaze immediately. Stop the scripted move as soon as the door clears.
+    if(stage.hasAttribute('data-passage')&&desiredPos.z>3.55){
+      gazeVector.subVectors(desiredAim,desiredPos);
+      passage.sample(dt,views.poster,desiredPos,desiredAim);
+      desiredAim.copy(desiredPos).add(gazeVector);
+      camera.position.copy(desiredPos);focus.copy(desiredAim);
+    }else{
+      stopOpening();standAt('entry');
+    }
+    playerLocation();
+    return;
+  }
   if(stage.hasAttribute('data-passage')){
     if(reduced.matches){pose('entry',true);return;}
     passage.sample(dt,views.poster,desiredPos,desiredAim);
@@ -677,6 +760,8 @@ function render(){
     const arrival=exits.step(dt,views);
     if(arrival){input.reset();pose(arrival,true);canvas.focus({preventScroll:true});}
   }else if(travel){
+    // Freeze only a pending look gesture. A tap resumes the same shot.
+    if(drag?.mode==='look'&&!drag.moved)travel.start+=dt;
     const u=reduced.matches?1:T.MathUtils.smoothstep(time-travel.start,0,travel.duration);
     const {from,to,turn}=travel;
     camera.position.lerpVectors(travel.eye,desiredPos,u);
@@ -685,8 +770,14 @@ function render(){
     camera.lookAt(focus);
     if(u===1)travel=null;
   }else{
-    const follow=opening?blend:reduced.matches?1:1-Math.exp(-dt*22);
-    camera.position.lerp(desiredPos,follow);focus.lerp(desiredAim,follow);camera.lookAt(focus);
+    if(opening){
+      camera.position.lerp(desiredPos,blend);focus.lerp(desiredAim,blend);
+    }else{
+      // No second low-pass filter on manual input. Interpolating world-space
+      // targets through the eye on quick reversals can flip the view.
+      camera.position.copy(desiredPos);focus.copy(desiredAim);
+    }
+    camera.lookAt(focus);
   }
   const target=phase==='dark'?0:1;curtain=T.MathUtils.lerp(curtain,target,blend*.84);
   set.curtains.forEach((o,i)=>{o.scale.x=1-.62*curtain;o.rotation.y=(i===0?-1:1)*.065*curtain;});
