@@ -4,13 +4,13 @@
 // and its target need the courtyard rotation applied.
 function galleryWalker(room){
   const radius=.205, height=1.74, eye=room.stand.y-room.entry, step=.215;
-  const floor=room.solids, joined=floor.concat(room.bridge);
+
   const p={x:0,y:0,z:0,yaw:0,pitch:0,grounded:true};
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
   const station=room.station;
   let speedX,speedZ,velocity,buffer,grace,lift;
-  function reset(byLens=false){
-    Object.assign(p,{x:0,y:room.entry,z:station.z+(byLens?0:3.90),
+  function reset(byLens=false,z=station.z+(byLens?0:3.90)){
+    Object.assign(p,{x:0,y:room.entry,z,
       yaw:0,pitch:byLens?-.127:-.122,grounded:true});
     stop();
     velocity=lift=0;
@@ -81,7 +81,7 @@ function galleryWalker(room){
     lift=clamp(lift*Math.exp(-dt*19),-.28,.28);
     if(Math.abs(lift)<.0002)lift=0;
   }
-  function update(dt,right,forward,sprint,open){
+  function update(dt,right,forward,sprint,boxes=room.solids){
     const norm=Math.max(1,Math.hypot(right,forward));
     const speed=(sprint?5.65:3.62)/norm;
     const s=Math.sin(p.yaw),c=Math.cos(p.yaw);
@@ -92,16 +92,13 @@ function galleryWalker(room){
     if(Math.abs(speedZ)<.001)speedZ=0;
     if(!speedX&&!speedZ&&!buffer&&p.grounded&&!lift)return false;
     const n=Math.max(1,Math.ceil(dt*100));
-    for(let i=0;i<n;i++)integrate(dt/n,open?joined:floor);
+    for(let i=0;i<n;i++)integrate(dt/n,boxes);
     if(p.y<-2.8){reset(true);return "fell";}
     return true;
   }
   function nearCamera(){
     return p.grounded&&Math.abs(p.y-room.entry)<.24&&Math.hypot(p.x-station.x,p.z-station.z)<4.35;
   }
-  function arrived(){
-    return p.grounded&&Math.abs(p.x)<2.35&&Math.abs(p.z)<2.03&&p.y>=room.landing-.002;
-  }
   reset();
-  return {p,reset,stop,turn,camera,update,nearCamera,arrived,jump(){buffer=.14;}};
+  return {p,reset,stop,turn,camera,update,nearCamera,jump(){buffer=.14;}};
 }

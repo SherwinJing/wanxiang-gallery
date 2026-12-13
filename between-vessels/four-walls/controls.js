@@ -2,7 +2,7 @@
 function cameraControls(canvas,actions){
   const keys=new Set();
   const stick=document.getElementById("stick"),handle=stick.firstElementChild;
-  const roaming=()=>actions.phase()==="roaming"||actions.phase()==="crossing";
+  const roaming=()=>actions.phase()==="roaming"||actions.phase()==="crossing"||actions.phase()==="inside";
   const locked=()=>document.pointerLockElement===canvas;
   let drag,thumb,stickX=0,stickZ=0,acquired=0;
   function unlock(){
@@ -120,8 +120,7 @@ function cameraControls(canvas,actions){
     }
     switch(e.code){
       case 'Enter':case 'Space':e.preventDefault();actions.shoot();break;
-      case 'KeyE':actions.turn(1);break;
-      case 'KeyQ':actions.turn(-1);break;
+
       case 'KeyR':case 'Backspace':e.preventDefault();actions.undo();break;
       case 'Escape':actions.lower();break;
     }
@@ -129,13 +128,7 @@ function cameraControls(canvas,actions){
   window.addEventListener('keyup',e=>{
     if(keys.delete(e.code)&&!keys.size)actions.release();
   });
-  canvas.onwheel=e=>{
-    if(actions.phase()!=='placing' || Math.abs(e.deltaY)<1)return;
-    e.preventDefault();
-    if(!canvas.lastTurn||performance.now()-canvas.lastTurn>300){
-      actions.turn(Math.sign(e.deltaY));canvas.lastTurn=performance.now();
-    }
-  };
+
   window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
   const down=(a,b)=>Number(keys.has(a)||keys.has(b));

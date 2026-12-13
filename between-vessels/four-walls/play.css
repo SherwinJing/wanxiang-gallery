@@ -19,7 +19,7 @@ body {margin:0;user-select:none;-webkit-user-select:none;overflow:hidden;}
 #world,.shade,#light {position:absolute;inset:0;width:100%;height:100%}
 #world {cursor:grab;touch-action:none;outline:none}
 #world:active {cursor:grabbing}
-.shade,#light,#meter,#finder,#paper,#rim {pointer-events:none}
+.shade,#light,#meter,#finder,#paper {pointer-events:none}
 .shade {background:radial-gradient(ellipse at center,transparent 58%,#321e0b13)}
 header {
   z-index:2;
@@ -49,7 +49,7 @@ button,a {
 svg {display:block;width:23px;height:23px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 nav svg {width:21px;height:21px}
 nav button:hover {background:#ffca0f}
-#finder,#paper,#rim {
+#finder,#paper {
   position:absolute;left:50%;top:50%;width:var(--frame);height:var(--frame);
   transform:translate(-50%,-50%);
 }
@@ -116,30 +116,22 @@ nav button:hover {background:#ffca0f}
 #shutter svg {width:55%;height:55%;display:none}
 .side {background:var(--cream);color:#141414;border:2px solid;box-shadow:2px 2px}
 .side:hover {background:#ffe99a}
-#turn.need {background:#ffd218}
 [data-focus=locked] #finder {color:#ffce14}
 [data-focus=locked] .sight {display:none}
 [data-focus=locked] #shutter span {color:#141414;background:#ffcf19}
 [data-phase=playing] #shoot-icon {display:block}
-[data-phase=misprint] #shutter span {background:#1444ac}
 
 #paper {background:#fff8e8;box-shadow:0 9px 32px #0e1d2c38;transform-origin:center;box-sizing:content-box;padding:var(--lip)}
 #paper canvas {width:100%;height:100%}
 #light {background:#fffae8;opacity:0;z-index:6}
-#rim {border:1px dashed #fff7e2bd}
-body:not([data-phase=playing]) :is(#reference,#finder),body:not([data-phase=placing]) #rim,
-body:not(:is([data-phase=playing],[data-phase=placing])) #meter,
-body:not(:is([data-phase=playing],[data-phase=placing],[data-phase=misprint],[data-phase=crossing])) .toolbar,
-[data-phase=crossing] #shutter {display:none}
-[data-phase=crossing] .toolbar {top:var(--high);bottom:auto}
+body:not([data-phase=playing]) :is(#reference,#finder,#meter,#shutter),
+body:not(:is([data-phase=playing],[data-phase=crossing],[data-phase=inside])) .toolbar {display:none}
+:is([data-phase=crossing],[data-phase=inside]) .toolbar {top:var(--high);bottom:auto}
 @media (max-width:465px) {
-  [data-phase=crossing] .toolbar {top:auto;bottom:calc(var(--low) + 16px)}
+  :is([data-phase=crossing],[data-phase=inside]) .toolbar {top:auto;bottom:calc(var(--low) + 16px)}
 }
-[data-phase=placing] #stamp-icon,[data-phase=misprint] #back-icon {display:block}
-[data-phase=placing][data-focus=locked] #paper {box-shadow:0 0 0 3px var(--gold),0 6px 23px #28334044}
 
 
-[data-phase=misprint] #world {cursor:pointer}
 #status {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-aspect-ratio:1/1) {
   :root {--frame:86vmin}
@@ -149,7 +141,6 @@ body:not(:is([data-phase=playing],[data-phase=placing],[data-phase=misprint],[da
   nav button {width:36px;height:35px}
   nav {gap:0}
   #meter {bottom:var(--low);width:clamp(54px,15vw,88px)}
-  [data-phase=placing] #meter {bottom:auto;top:calc(var(--high) + 52px)}
 }
 @media (max-height:500px) {
   :root {--edge:10px}
@@ -160,7 +151,7 @@ body:not(:is([data-phase=playing],[data-phase=placing],[data-phase=misprint],[da
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* First-person controls stay separate from the photographic dark slide. */
-body:not(:is([data-phase=roaming],[data-phase=crossing])) :is(#stride,#lock),
+body:not(:is([data-phase=roaming],[data-phase=crossing],[data-phase=inside])) :is(#stride,#lock),
 body:not([data-phase=playing]) #lower,
 body:not([data-phase=roaming]) :is(#raise,#bearing),
 body[data-near=true] #bearing,body:not([data-near=true]) #raise {display:none!important}
@@ -181,7 +172,7 @@ body[data-near=true] #bearing,body:not([data-near=true]) #raise {display:none!im
 #reticle {display:none;pointer-events:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:6px;height:6px;background:white;box-shadow:0 0 0 1px #131313}
 .captured #reticle {display:block}
 .captured #lock {background:#ffcf19}
-:is([data-phase=roaming],[data-phase=crossing]) #world:active {cursor:none}
+:is([data-phase=roaming],[data-phase=crossing],[data-phase=inside]) #world:active {cursor:none}
 #stick {display:none}
 @media (any-pointer:coarse) {
   #stick {

@@ -77,7 +77,7 @@ function makeCourtyard(scene,renderer) {
   }
   // Collision boxes are in the gallery's own axes. Keep paint and shadow
   // decals out of the collision pass, but include plinths, beams and stairs.
-  const solids=[],bridge=[];
+  const solids=[];
   function bounds(x,y,z,w,h,d){
     return {left:x-w/2,right:x+w/2,bottom:y-h/2,top:y+h/2,back:z-d/2,front:z+d/2};
   }
@@ -113,13 +113,13 @@ function makeCourtyard(scene,renderer) {
   block(stone,stoneWhite,0,1.515,14.44,24,.14,12.18);
   for(const x of [-.79,.79])block(stone,coal,x,1.588,9.18,.045,.006,1.65);
   const entry=1.585, end=2.12, front=8.37;
-  const treads=[];
+  const treads=[],railMarks=[];
   for(let i=0;i<9;i++){
     const step=new T.Group();
     plate.add(step);treads.push(step);
     const height=entry-(entry-landing)*i/8, depth=(front-end)/9;
     const z=front-depth*(i+.5);
-    bridge.push(bounds(0,height-.125,z,1.82,.25,depth+.002));
+    railMarks.push(V(0,height,z));
     block(step,i===2?blue:i===5?yellow:i===7?red:stoneWhite,0,height-.077,z,1.82,.154,depth-.012);
     block(step,coal,0,height-.202,z,1.68,.102,depth+.004);
     for(const x of [-.79,.79])block(step,coal,x,height+.002,z,.052,.005,depth-.012);
@@ -128,8 +128,6 @@ function makeCourtyard(scene,renderer) {
   block(plate,limestone,0,.955,0,4.10,.1,1.43);
   block(plate,coal,0,1.016,0,4.02,.028,1.33);
   block(plate,stoneWhite,0,1.075,0,4.16,.09,1.46);
-  bridge.push(bounds(0,(landing+podium)/2,0,4.16,podium-landing,1.46));
-  bridge.push(bounds(0,podium+1,0,3.9,2,1.12));
   const rabbit=makeSculpture(materials);
   impression.add(rabbit);
   const contact=stain(impression,.02,podium,0,4.35,1.76,.65);
@@ -313,27 +311,38 @@ function makeCourtyard(scene,renderer) {
     equipment.forEach(part=>part.visible=!usingCamera);
     relight();
   }
-  // The paper moves in the camera plane. In camera coordinates x/w and y/w
-  // are screen positions; shearing by depth moves every vertex by the same pixels.
-  function imprint(cam,dx,dy,roll){
-    cam.updateMatrixWorld();
-    const c=Math.cos(roll),s=Math.sin(roll);
-    const screen=new T.Matrix4().set(
-      c,s,-dx,0,
-      -s,c,dy,0,
-      0,0,1,0,
-      0,0,0,1
-    );
-    impression.matrixAutoUpdate=false;
-    impression.matrix.copy(cam.matrixWorld).multiply(screen).multiply(cam.matrixWorldInverse);
-    impression.matrixWorldNeedsUpdate=true;
-    relight();
+  // Each pair is the same seam on two sculpture fragments. Their positions
+  // coincide in the photograph only when the entrance pupil is in register.
+  function measure(eye){
+    eye.updateMatrixWorld();
+    impression.updateMatrixWorld(true);
+    const project=(part,v)=>part.localToWorld(v.clone()).project(eye);
+    const pairs=[
+      [0,1,-.962,3.51,0],[0,2,-1.18,2.045,.42],[1,3,-.55,2.205,.2],
+      [2,3,-.66,.62,.47],[3,4,-.444,1.21,.45]
+    ];
+    let error=0;
+    for(const [a,b,x,y,z] of pairs){
+      const seam=V(x,y,z);
+      const u=project(rabbit.children[a],seam),v=project(rabbit.children[b],seam);
+      error=Math.max(error,Math.hypot(u.x-v.x,u.y-v.y));
+    }
+    const marks=[[-1.17,4],[-.58,3.61],[-1.83,.18],[-.56,2.1],[1.8,.48]];
+    const pieces=marks.map(([x,y],i)=>{
+      const v=V(x,y,.2);
+      const screen=project(rabbit.children[i],v);
+      const base=v.add(center).project(eye);
+      return {dx:screen.x-base.x,dy:screen.y-base.y,
+        inside:Math.abs(screen.x)<.99&&Math.abs(screen.y)<.99&&Math.abs(screen.z)<1};
+    });
+    const rails=treads.map((mesh,i)=>{
+      const mark=railMarks[i],a=project(mesh,mark);
+      const b=project(mesh,mark.clone().add(V(.79,0,0)));
+      return {x:a.x,y:a.y,width:Math.abs(a.x-b.x)};
+    });
+    return {rails,pieces,error,registered:error<.009&&pieces.every(p=>p.inside)};
   }
-  // Check both ends of the developed print in world space. A rotated or
-  // displaced plate cannot meet both landings, even if one joint lines up.
-  function connects(){
-    const meets=(height,z)=>plate.localToWorld(V(0,height,z)).distanceTo(point(0,height,z))<.035;
-    return meets(entry,front)&&meets(landing,end);
-  }
-  return {stand,target,angle,point,solids,bridge,station,loadProof,reveal,impression,arrange,imprint,connects,materials,relight,landing,front,end,entry};
+  return {stand,target,angle,point,solids,station,loadProof,reveal,impression,arrange,
+    measure,materials,relight,landing,front,end,entry,stone,rabbit,bounds,block,sun,
+    paint:{white:stoneWhite,stone:limestone,black:coal,blue,red,yellow}};
 }

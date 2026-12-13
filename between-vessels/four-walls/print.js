@@ -39,6 +39,7 @@ function makePrints(renderer,scene,camera,room) {
     const {clientWidth:w,clientHeight:h}=renderer.domElement;
     eye.setViewOffset(w,h,(w-side)/2,(h-side)/2,side,side);
     develop(exposure,1024,scene,eye);
+    return {canvas:exposure, ...room.measure(eye)};
   }
   function save(){
     const canvas=document.createElement("canvas");

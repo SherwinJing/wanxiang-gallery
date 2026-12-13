@@ -4,20 +4,20 @@
   const embedded=window!==parent && new URLSearchParams(location.search).get("from")==="vessels";
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   const canvas=$("world"), paper=$("paper"), shutter=$("shutter");
-  const T=THREE, {clamp,lerp,smoothstep}=T.MathUtils;
+  const T=THREE, {clamp,smoothstep}=T.MathUtils;
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(34,1,.035,130);
   const room=makeCourtyard(scene,renderer);
   const prints=makePrints(renderer,scene,camera,room);
   const walker=galleryWalker(room);
-  const input=cameraControls(canvas,{phase:()=>phase,pan,tap,release,turn,shoot,undo,closeProof,
+  const input=cameraControls(canvas,{phase:()=>phase,pan,tap,release,shoot,undo,closeProof,
     walk,look,lower,interact,stop:walker.stop,jump:walker.jump});
   const state=body.dataset;
   let phase="waiting", quiet=reduced.matches, muted=false, started=0, last=0;
-  let side, span, unit, dirty=true, run=0, slide=0, shiftX=0, shiftY=0;
-  let turns=0, tilt=0, sharp=false, landed=false;
+  let side, span, unit, dirty=true, run=0;
+  let space=null;
   let orbit=0, elevation=0;
-  const aim={x:.226,y:-.151}, paperPos={x:0,y:0};
+  const aim={x:.226,y:-.151};
   const origin=room.stand;
   const focusLimit=.039;
   function resize(){
@@ -28,11 +28,6 @@
     unit=Math.min(w,h);
     side=Math.min(unit*.85,h*.716,Math.max(unit*.61,(h-126)/1.042));
     span=.254*unit/side;
-    // Reframe the empty gallery while the print develops. Registration stays
-    // in units of the short edge, even if the device turns mid-exposure.
-    shiftX=clamp((w/unit-1)*.38,0,.122);
-    shiftY=clamp((h/unit-1)*.30,0,.109);
-    $("rim").style.transform="translate(-50%,-50%) translate("+shiftX*unit+"px,"+-shiftY*unit+"px)";
     camera.aspect=w/h;
     document.documentElement.style.setProperty("--frame",side+"px");
     document.documentElement.style.setProperty("--lip",Math.max(5,side*.021)+"px");
@@ -52,49 +47,32 @@
   function viewpoint(){
     return room.point(aim.x*15.5,-aim.y*8.2,0).add(origin);
   }
-  function shootingView(eye=viewpoint(),framing=span){
-    view(eye,room.target,framing,slide*shiftX*unit/canvas.clientWidth,slide*shiftY*unit/canvas.clientHeight);
+  function shootingView(){
+    view(viewpoint(),room.target,span);
   }
-  function free(){return phase==="roaming"||phase==="crossing";}
+  function free(){return phase==="roaming"||phase==="crossing"||phase==="inside";}
   function setPhase(next,label){
-    input.clear();
+    // Passing through the print must not release the held stick or movement key.
+    const threshold=phase==="crossing"&&next==="inside"||phase==="inside"&&next==="crossing";
+    if(!threshold)input.clear();
     phase=state.phase=next;
     if(!free())input.unlock();
     if(free())firstPerson();
-    room.reveal(next!=="roaming",!free());
+    room.reveal(next==="playing"||next==="complete",!free());
     started=performance.now();
     dirty=true;
     $("status").textContent=label;
     $("ending").hidden=next!=="complete";
-    $("undo").hidden=!["placing","crossing"].includes(next);
-    $("turn").hidden=next!=="placing";
-    const names={playing:"Photograph",placing:"Place photograph",misprint:"Rewind"};
-    if(names[next]){
-      shutter.title=names[next]+" (Space)";
-      shutter.setAttribute("aria-label",names[next]);
-    }
+    $("undo").hidden=next!=="crossing"&&next!=="inside";
     if(next==="complete")$("home").focus({preventScroll:true});
-    else if(next!=="waiting")canvas.focus({preventScroll:true});
+    else if(!threshold)canvas.focus({preventScroll:true});
     gauge();
   }
-  function active(){return phase==="playing"?aim:paperPos;}
   function gauge(){
-    if(!["playing","placing"].includes(phase)){
-      state.focus="off";
-      return;
-    }
-    const a=active();
-    const centered=Math.hypot(a.x,a.y)<focusLimit;
-    const locked=centered&&(phase==="playing"||turns%4===0);
-    state.focus=locked?"locked":"seeking";
-    $("pilot").style.left=(50+a.x*100)+"%";
-    $("pilot").style.top=(50+a.y*100)+"%";
-    $("turn").classList.toggle("need",centered && turns%4!==0);
-    if(phase==="placing")positionPaper();
-  }
-  function positionPaper(scale=1){
-    const x=(paperPos.x+shiftX*slide)*unit,y=(paperPos.y-shiftY*slide)*unit;
-    paper.style.transform="translate(-50%,-50%) translate("+x+"px,"+y+"px) rotate("+tilt+"deg) scale("+scale+")";
+    if(phase!=="playing"){state.focus="off";return;}
+    state.focus=Math.hypot(aim.x,aim.y)<focusLimit?"locked":"seeking";
+    $("pilot").style.left=(50+aim.x*100)+"%";
+    $("pilot").style.top=(50+aim.y*100)+"%";
   }
   function pan(dx,dy,divisor=unit){
     if(closeProof())return;
@@ -103,26 +81,20 @@
       elevation=clamp(elevation+dy/unit*2.8,-1.12,2.65);
       dirty=true;return;
     }
-    if(phase!=="playing"&&phase!=="placing")return;
-    const a=active();
+    if(phase!=="playing")return;
+    const a=aim;
     a.x=clamp(a.x+dx/divisor,-.332,.332);
-    a.y=clamp(a.y+dy/divisor,-.253,.237);
+    a.y=clamp(a.y+dy/divisor,-.253,.16);
     if(phase==="playing")dirty=true;
     gauge();
   }
   function release(){
-    if(!["playing","placing"].includes(phase))return;
-    const a=active();
+    if(phase!=="playing")return;
+    const a=aim;
     if(Math.hypot(a.x,a.y)<focusLimit){
       a.x=a.y=0;
       dirty=true;
     }
-    gauge();
-  }
-  function turn(direction){
-    if(phase!=="placing")return;
-    turns+=direction;
-    if(quiet)tilt=turns*90;
     gauge();
   }
   function closeProof(){
@@ -142,80 +114,51 @@
       }
       return false;
     }
-    if(phase==="misprint"||state.focus==="locked")shoot();
-    else if(phase==="playing"||phase==="placing"){
+    if(state.focus==="locked")shoot();
+    else if(phase==="playing"){
       $("meter").animate([{opacity:.54},{opacity:1}],{duration:quiet?0:310});
     }
   }
   function flash(){
     if(!quiet)$("light").animate([{opacity:.92},{opacity:0}],{duration:360,easing:"ease-out"});
   }
-  function take(){
-    release();
-    shootingView();
-    sharp=camera.position.distanceTo(origin)<.001;
-    prints.take(side);
-    dirty=true;
-    room.impression.visible=false;
-    room.relight();
-    paperPos.x=paperPos.y=0;
-    turns=-1;tilt=0;
-    positionPaper();
-    paper.hidden=false;
-    flash();
-    setPhase("developing","Rotate and move the print to bridge the gap.");
-  }
-  function place(){
-    release();
-    tilt=turns*90;
-    positionPaper();
-    const scale=2*span;
-    // A shift on the negative is a shear in camera space, so the geometry
-    // exactly occupies the print's footprint at every depth, even on a miss.
-    shootingView();
-    room.imprint(camera,paperPos.x*scale,paperPos.y*scale,turns*Math.PI/2);
-    room.impression.visible=true;
-    landed=sharp && room.connects();
+  function clearPrint(){
+    space?.dispose();
+    space=null;
     paper.hidden=true;
-    flash();
-    setPhase("printing",landed?"A bridge opens.":"Rewind to try a different exposure.");
+    room.arrange(0);
+    state.falls="0";
   }
   function shoot(){
-    if(closeProof())return;
-    if(phase==="playing")take();
-    else if(phase==="placing")place();
-    else if(phase==="misprint")undo();
-
+    if(closeProof()||phase!=="playing")return;
+    release();
+    shootingView();
+    const negative=prints.take(side);
+    space=buildPhotoSpace(scene,room,negative);
+    state.falls="0";
+    paper.style.opacity="1";
+    paper.style.transform="translate(-50%,-50%)";
+    paper.hidden=false;
+    walker.reset(true,room.station.z+1);
+    walker.p.pitch=.016;
+    flash();
+    setPhase("developing","Step through the print.");
   }
   function undo(){
-    if(!["placing","misprint","printing","crossing"].includes(phase))return;
-    const retry=phase!=="placing" && sharp;
-    if(phase==="crossing")walker.reset(true);
-    room.arrange(0);
-    room.impression.matrix.identity();
-    room.impression.matrixWorldNeedsUpdate=true;
-    slide=retry?1:0;
-    room.impression.visible=!retry;
-    paper.hidden=!retry;
+    if(!space)return;
+    clearPrint();
+    walker.reset(true);
+    setPhase("playing","Take another photograph.");
     shootingView();
-    if(retry){
-      positionPaper();
-      setPhase("placing","Place the exposure again.");
-    }else setPhase("playing","Frame the rabbit again.");
   }
   function reset(){
     closeProof();
+    clearPrint();
     run++;
     aim.x=run%2? .226:-.211;
     aim.y=run%2?-.151:.128;
-    slide=0;
-    turns=0;tilt=0;sharp=landed=false;orbit=elevation=0;
+    orbit=elevation=0;
     walker.reset();
-    room.impression.matrix.identity();
-    room.impression.matrixWorldNeedsUpdate=true;
-    room.impression.visible=true;
-    room.arrange(0);
-    paper.hidden=true;
     setPhase("roaming","Explore the gallery. Press E by the yellow camera stand.");
     paint();
   }
@@ -250,22 +193,38 @@
     shootingView();
   }
   function lower(){
-    if(!["playing","placing","developing","misprint","printing"].includes(phase))return;
-    paper.hidden=true;
-    sharp=landed=false;
-    slide=turns=tilt=0;
-    room.impression.visible=true;
-    room.impression.matrix.identity();
-    room.impression.matrixWorldNeedsUpdate=true;
-    room.arrange(0);
+    if(phase!=="playing"&&phase!=="developing")return;
+    clearPrint();
     setPhase("roaming","Camera lowered.");
   }
   function walk(dt,right,forward,sprint){
-    const moved=walker.update(dt,right,forward,sprint,phase==="crossing"&&landed);
-    if(moved==="fell")flash();
-    if(moved)dirty=true;
-    if(phase==="crossing"&&landed&&walker.arrived()){
+    const inside=phase==="inside";
+    const boxes=inside?space.solids:space?.approach;
+    const p=walker.p, from=p.z;
+    const moved=walker.update(dt,right,forward,sprint,boxes);
+    if(!moved)return;
+    dirty=true;
+    if(moved==="fell"){
+      if(inside)walker.reset(true,space.gateZ-.65);
+      state.falls=String(Number(state.falls)+1);
+      flash();return;
+    }
+    if(!space)return;
+    // Require an actual crossing within the bounds of the photographed plane.
+    if(Math.abs(p.x)<2.24&&p.y>=room.entry-.10&&p.y<room.entry+3){
+      const through=from>=space.gateZ&&p.z<space.gateZ;
+      const back=from<=space.gateZ&&p.z>space.gateZ;
+      if((!inside&&through)||(inside&&back)){
+        p.z=space.gateZ+(inside ? .16:-.16);
+        space.enter(!inside);
+        setPhase(inside?"crossing":"inside",inside?"Gallery":"Inside the photograph.");
+        return;
+      }
+    }
+    if(inside&&space.arrived(p)){
       flash();
+      space.dispose();space=null;
+      room.arrange(1);
       setPhase("complete","The End");
       finale();
     }
@@ -277,6 +236,7 @@
     view(eye,new T.Vector3(0,3,0),(wide?3.19:3.07)/8.62,wide ? .165:0,wide?0:.118);
   }
   function paint(){
+    if(space&&free())space.preview(renderer,camera,walker.p);
     renderer.render(scene,camera);dirty=false;
   }
   function tick(now){
@@ -288,37 +248,14 @@
     if(free()&&dirty)firstPerson();
     if(phase==="playing"&&dirty)shootingView();
     if(phase==="developing"){
-      const t=smoothstep(seconds,0,quiet ? .10:.91);
-      slide=t;
-      shootingView();
-      dirty=true;
-      paperPos.x=-(.046+1.88*shiftX)*t;
-      paperPos.y=(-.021+2.08*shiftY)*t;
-      tilt=-90*t;
-      positionPaper(1-.13*Math.sin(t*Math.PI));
-      if(t===1)setPhase("placing","Rotate and place the print.");
-    }else if(phase==="placing"){
-      if(dirty)shootingView();
-      if(tilt!==turns*90){
-        tilt=lerp(tilt,turns*90,1-Math.exp(-dt*17));
-        if(Math.abs(tilt-turns*90)<.16)tilt=turns*90;
-      }
-      positionPaper();
-    }else if(phase==="printing"){
-      const t=smoothstep(seconds,0,quiet ? .14:1.72);
-      slide=1-t;
-      if(landed){
-        room.arrange(t);
-        const eye=origin.clone().add(room.point((quiet?0:1.66)*Math.sin(Math.PI*t),0,0));
-        shootingView(eye);
-      }else{
-        const delta=quiet?0:1.98*t;
-        shootingView(viewpoint().lerp(origin,t).add(room.point(delta,0,0)),span+.045*t);
-      }
+      const t=smoothstep(seconds,0,quiet ? .10:.82);
+      firstPerson();
+      paper.style.transform="translate(-50%,-50%) scale("+(1-.11*t)+")";
+      paper.style.opacity=String(1-smoothstep(t,.13,1));
       dirty=true;
       if(t===1){
-        if(landed)walker.reset(true);
-        setPhase(landed?"crossing":"misprint",landed?"Walk across the bridge to the rabbit.":"Rewind the last exposure.");
+        paper.hidden=true;
+        setPhase("crossing","Walk through the photograph. R to retake.");
       }
     }else if(phase==="complete"&&dirty)finale();
     if(dirty)paint();
@@ -366,7 +303,6 @@
   $("reference").onclick=()=>{if(!closeProof())$("reference").setAttribute("aria-expanded","true")};
   $("reset").onclick=$("replay").onclick=reset;
   touchButton($("undo"),undo);
-  touchButton($("turn"),()=>{turn(1);canvas.focus()});
   $("save").onclick=()=>{prints.save();dirty=true};
   if(location.protocol!=="file:")$("home").href="../../";
   window.addEventListener("resize",resize);

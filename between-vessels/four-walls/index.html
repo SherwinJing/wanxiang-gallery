@@ -12,6 +12,7 @@
   <script defer src="three.min.js"></script>
   <script defer src="sculpture.js"></script>
   <script defer src="room.js"></script>
+  <script defer src="terrain.js"></script>
   <script defer src="walker.js"></script>
   <script defer src="controls.js"></script>
   <script defer src="print.js"></script>
@@ -49,7 +50,6 @@
       <i></i><i></i><i></i><i></i>
       <div class="sight"></div>
     </div>
-    <div id="rim" aria-hidden="true"></div>
     <div id="paper" hidden><canvas id="exposure"></canvas></div>
     <div id="light"></div>
     <button id="reference" aria-label="Inspect the original photograph" aria-expanded="false">
@@ -61,18 +61,13 @@
       <button class="side" id="lower" title="Lower camera (Esc)" aria-label="Lower camera">
         <svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg>
       </button>
-      <button class="side" id="undo" aria-label="Rewind" title="Rewind (R)" hidden>
+      <button class="side" id="undo" aria-label="Retake photograph" title="Retake photograph (R)" hidden>
         <svg viewBox="0 0 28 28"><path d="M3 13l7-7m-7 7 7 7M4 13h11q9 0 9 9"/></svg>
       </button>
       <button id="shutter" aria-label="Photograph" title="Photograph (Space)">
         <span>
           <svg id="shoot-icon" viewBox="0 0 28 28"><path d="M3 8h6l2-3h6l2 3h6v15H3Z"/><circle cx="14" cy="15" r="4.7"/></svg>
-          <svg id="stamp-icon" viewBox="0 0 28 28"><path d="M6 10V5h5m6 0h5v5m0 8v5h-5m-6 0H6v-5M14 9v10m-5-5h10"/></svg>
-          <svg id="back-icon" viewBox="0 0 28 28"><path d="M4 5v8h8m-7 0a9 9 0 1 1 2 8"/></svg>
         </span>
-      </button>
-      <button id="turn" class="side" aria-label="Rotate print" title="Rotate (Q / E)" hidden>
-        <svg viewBox="0 0 28 28"><path d="M5 12a9 9 0 0 1 17-3m-7 0h7V2M7 15h10v10H7z"/></svg>
       </button>
     </div>
     <section id="ending" aria-label="The End" hidden>
